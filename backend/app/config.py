@@ -20,9 +20,9 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/voxbabel"
 
     # ── Provider toggles (local vs cloud) ──
-    STT_PROVIDER: str = "whisper"        # "whisper" | "google"
-    MT_PROVIDER: str = "opus"            # "opus" | "google"
-    TTS_PROVIDER: str = "piper"          # "piper" | "google"
+    STT_PROVIDER: str = "whisper"  # "whisper" | "google"
+    MT_PROVIDER: str = "opus"  # "opus" | "google"
+    TTS_PROVIDER: str = "piper"  # "piper" | "google"
 
     # ── API Keys (only needed if using cloud providers) ──
     GOOGLE_CLOUD_API_KEY: str = ""

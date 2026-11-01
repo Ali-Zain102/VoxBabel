@@ -25,21 +25,25 @@ build/
 
 # Virtual environments
 .venv/
+backend/.venv/
 venv/
 env/
 
 # pytest / coverage
 .pytest_cache/
+backend/.pytest_cache/
 .coverage
 htmlcov/
 coverage.xml
 
 # mypy / type checkers
 .mypy_cache/
+backend/.mypy_cache/
 .dmypy.json
 
 # Ruff / linters
 .ruff_cache/
+backend/.ruff_cache/
 
 # Alembic
 backend/alembic/versions/__pycache__/

@@ -1,5 +1,148 @@
-# VoxBabel — WebSocket: Audio Ingestion
+# VoxBabel Backend — Audio Ingestion WebSocket
 """
-Receives audio chunks from the speaker's browser via WebSocket,
-feeds them into the translation pipeline.
+Receives real-time microphone audio chunks from the speaker,
+runs them through the AI translation pipeline, broadcasts
+translated captions and TTS speech to listeners, and persists
+transcripts into PostgreSQL.
 """
+
+import asyncio
+import base64
+import json
+import logging
+
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from sqlalchemy import select
+
+from app.core.pipeline import run_pipeline
+from app.core.session import session_manager
+from app.db.connection import AsyncSessionLocal
+from app.db.models import Meeting, Transcript
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/ws", tags=["audio"])
+
+MAX_CHUNK_SIZE_BYTES = 512 * 1024  # 512 KB limit per packet
+
+
+async def _persist_transcript_background(
+    room_code: str,
+    speaker_name: str,
+    original_text: str,
+    source_lang: str,
+    translations: dict[str, str],
+    timings: dict[str, float],
+) -> None:
+    """Persist pipeline transcript asynchronously into PostgreSQL."""
+    try:
+        async with AsyncSessionLocal() as session:
+            stmt = select(Meeting).where(Meeting.room_code == room_code)
+            res = await session.execute(stmt)
+            meeting = res.scalar_one_or_none()
+            if meeting:
+                entry = Transcript(
+                    meeting_id=meeting.id,
+                    speaker_name=speaker_name,
+                    original_text=original_text,
+                    source_lang=source_lang,
+                    translations=translations,
+                    timings=timings,
+                )
+                session.add(entry)
+                await session.commit()
+    except Exception as err:
+        logger.debug("Failed saving transcript to database: %s", err)
+
+
+@router.websocket("/audio/{room_code}")
+async def websocket_audio_ingest(
+    websocket: WebSocket,
+    room_code: str,
+    peer_id: str = Query(...),
+    speaker_name: str = Query("Speaker"),
+) -> None:
+    """Ingest live microphone audio, process via AI pipeline, broadcast captions & TTS, persist to DB."""
+    clean_code = room_code.strip().upper()
+    await websocket.accept()
+
+    logger.info("Audio ingest stream connected for %s in room %s", speaker_name, clean_code)
+
+    try:
+        while True:
+            # Check room session existence
+            room = session_manager.get_room(clean_code)
+            if not room:
+                room = session_manager.create_room(clean_code)
+
+            message = await websocket.receive()
+
+            if message.get("type") == "websocket.disconnect":
+                logger.info("Audio stream disconnect message received for %s", speaker_name)
+                break
+
+            audio_bytes: bytes = b""
+            if message.get("bytes"):
+                audio_bytes = message["bytes"]
+            elif message.get("text"):
+                try:
+                    payload = json.loads(message["text"])
+                    if "audio_base64" in payload:
+                        audio_bytes = base64.b64decode(payload["audio_base64"])
+                except Exception as decode_err:
+                    logger.debug("Failed decoding audio payload: %s", decode_err)
+                    continue
+
+            if not audio_bytes or len(audio_bytes) > MAX_CHUNK_SIZE_BYTES:
+                continue
+
+            # Determine all target languages needed by listeners in this room
+            target_langs = room.target_languages
+
+            # Process through pipeline with TTS synthesis enabled
+            pipeline_result = await run_pipeline(
+                audio_chunk=audio_bytes,
+                target_languages=target_langs,
+                speaker_name=speaker_name,
+                synthesize_speech=True,
+            )
+
+            transcript = pipeline_result["transcript"]
+            if transcript:
+                logger.info("Recognized speech for %s: '%s'", speaker_name, transcript)
+                # Deliver captions and localized TTS speech to listeners
+                await session_manager.broadcast_caption(
+                    room_code=clean_code,
+                    speaker_name=speaker_name,
+                    original_text=transcript,
+                    source_lang=pipeline_result["source_lang"],
+                    translations=pipeline_result["translations"],
+                    timings=pipeline_result["timings"],
+                    tts_audio=pipeline_result.get("tts_audio"),
+                )
+
+                # Persist to database in background
+                asyncio.create_task(
+                    _persist_transcript_background(
+                        room_code=clean_code,
+                        speaker_name=speaker_name,
+                        original_text=transcript,
+                        source_lang=pipeline_result["source_lang"],
+                        translations=pipeline_result["translations"],
+                        timings=pipeline_result["timings"],
+                    )
+                )
+
+                # Return acknowledgment back to the speaker
+                await websocket.send_json(
+                    {
+                        "type": "audio_processed",
+                        "transcript": transcript,
+                        "timings": pipeline_result["timings"],
+                    }
+                )
+
+    except WebSocketDisconnect:
+        logger.info("Audio stream disconnected for %s in room %s", speaker_name, clean_code)
+    except Exception as exc:
+        logger.warning("Audio ingest error for %s: %s", speaker_name, exc)

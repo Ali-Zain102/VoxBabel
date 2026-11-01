@@ -1,14 +1,33 @@
-// VoxBabel — WebRTC Signaling
-// SDP offer/answer exchange and ICE candidate relay.
+// VoxBabel — WebRTC Signaling Helpers
+// Convenience helpers for formatting and transmitting SDP and ICE frames.
 
-export function sendOffer(signalingSocket, offer) {
-  // TODO: Send SDP offer via signaling WebSocket
+export function sendOffer(signalingClient, toPeerId, offer) {
+  signalingClient.send({
+    type: 'offer',
+    to_peer_id: toPeerId,
+    payload: offer,
+  });
 }
 
-export function sendAnswer(signalingSocket, answer) {
-  // TODO: Send SDP answer via signaling WebSocket
+export function sendAnswer(signalingClient, toPeerId, answer) {
+  signalingClient.send({
+    type: 'answer',
+    to_peer_id: toPeerId,
+    payload: answer,
+  });
 }
 
-export function sendIceCandidate(signalingSocket, candidate) {
-  // TODO: Send ICE candidate via signaling WebSocket
+export function sendIceCandidate(signalingClient, toPeerId, candidate) {
+  signalingClient.send({
+    type: 'ice_candidate',
+    to_peer_id: toPeerId,
+    payload: candidate,
+  });
+}
+
+export function sendLanguageUpdate(signalingClient, language) {
+  signalingClient.send({
+    type: 'language_update',
+    target_lang: language,
+  });
 }

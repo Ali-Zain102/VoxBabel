@@ -5,7 +5,7 @@ Measures end-to-end latency and per-component breakdown.
 """
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass

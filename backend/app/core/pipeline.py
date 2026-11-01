@@ -1,26 +1,113 @@
 # VoxBabel Backend — AI Pipeline Orchestrator
 """
-Orchestrates the full translation pipeline:
-  Audio → STT → LID → MT → TTS → Deliver
+Orchestrates the full speech-to-speech / live captioning pipeline:
+  Audio Chunk → STT (Whisper/Google) → LID (fastText) → Parallel MT (OPUS-MT/Google) → TTS (Piper/Google)
 
-All processing runs in-process (no external worker queue).
+Records component latency metrics at every stage via PipelineTimings (supporting RQ1).
 """
 
+import asyncio
+import base64
+import logging
+from typing import Any
 
-async def run_pipeline(audio_chunk: bytes, target_languages: list[str]) -> dict:
-    """
-    Process a single audio chunk through the full pipeline.
+from app.core.timing import PipelineTimings
+from app.providers import get_lid_provider, get_mt_provider, get_stt_provider, get_tts_provider
+
+logger = logging.getLogger(__name__)
+
+
+async def run_pipeline(
+    audio_chunk: bytes,
+    target_languages: list[str] | set[str],
+    speaker_name: str = "Speaker",
+    source_lang: str | None = None,
+    synthesize_speech: bool = True,
+) -> dict[str, Any]:
+    """Process a single speech audio chunk through the complete translation pipeline.
 
     Args:
-        audio_chunk: Raw audio bytes from the speaker's microphone.
-        target_languages: List of language codes requested by listeners.
+        audio_chunk: Raw audio bytes from speaker microphone.
+        target_languages: Unique language codes requested by listeners in the room.
+        speaker_name: Display name of the speaking participant.
+        source_lang: Optional manual source language override.
+        synthesize_speech: Whether to generate TTS audio bytes for translated text.
 
     Returns:
-        dict with keys: transcript, source_lang, translations, audio_outputs, timings
+        Dictionary containing transcript, detected language, translations, tts_audio, and timing breakdown.
     """
-    # TODO: Implement pipeline stages
-    # Stage 1: STT  — audio_chunk → transcript text
-    # Stage 2: LID  — transcript → detected source language
-    # Stage 3: MT   — transcript → {lang: translated_text} for each target
-    # Stage 4: TTS  — translated_text → audio bytes (optional, per listener)
-    pass
+    stt_provider = get_stt_provider()
+    lid_provider = get_lid_provider()
+    mt_provider = get_mt_provider()
+    tts_provider = get_tts_provider()
+
+    timings = PipelineTimings()
+    timings.mark_start()
+
+    # Stage 1: Speech-to-Text (STT)
+    transcript = await stt_provider.transcribe(audio_chunk)
+    timings.mark_stt()
+
+    if not transcript.strip():
+        timings.mark_lid()
+        timings.mark_mt()
+        timings.mark_tts()
+        timings.mark_delivered()
+        return {
+            "speaker_name": speaker_name,
+            "transcript": "",
+            "source_lang": source_lang or "en",
+            "translations": {},
+            "tts_audio": {},
+            "timings": timings.breakdown(),
+        }
+
+    # Stage 2: Language Identification (LID)
+    detected_lang = source_lang
+    if not detected_lang:
+        detected_lang = await lid_provider.detect(transcript)
+    timings.mark_lid()
+
+    # Stage 3: Machine Translation (MT) in Parallel
+    unique_targets = {lang for lang in target_languages if lang and lang != detected_lang}
+    translations: dict[str, str] = {}
+
+    if unique_targets:
+
+        async def translate_one(lang: str) -> tuple[str, str]:
+            res = await mt_provider.translate(transcript, detected_lang, lang)
+            return lang, res
+
+        results = await asyncio.gather(*(translate_one(lang) for lang in unique_targets))
+        translations = dict(results)
+
+    timings.mark_mt()
+
+    # Stage 4: Text-to-Speech (TTS) Synthesis
+    tts_audio: dict[str, str] = {}
+    if synthesize_speech and translations:
+
+        async def synthesize_one(lang: str, translated_text: str) -> tuple[str, str]:
+            try:
+                audio_bytes = await tts_provider.synthesize(translated_text, lang)
+                return lang, base64.b64encode(audio_bytes).decode("ascii")
+            except Exception as tts_err:
+                logger.debug("TTS synthesis failed for %s: %s", lang, tts_err)
+                return lang, ""
+
+        tts_results = await asyncio.gather(
+            *(synthesize_one(lang, text) for lang, text in translations.items())
+        )
+        tts_audio = {lang: b64 for lang, b64 in tts_results if b64}
+
+    timings.mark_tts()
+    timings.mark_delivered()
+
+    return {
+        "speaker_name": speaker_name,
+        "transcript": transcript,
+        "source_lang": detected_lang,
+        "translations": translations,
+        "tts_audio": tts_audio,
+        "timings": timings.breakdown(),
+    }
