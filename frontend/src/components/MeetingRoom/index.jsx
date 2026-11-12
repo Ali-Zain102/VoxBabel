@@ -85,18 +85,6 @@ export default function MeetingRoom() {
         roomCode: roomId,
         peerId: activePeerId,
         speakerName: activeUsername,
-        onTranscriptReceived: (data) => {
-          if (data && data.transcript) {
-            addCaption({
-              speaker_name: activeUsername,
-              original_text: data.transcript,
-              translated_text: data.transcript,
-              source_lang: myLanguage,
-              target_lang: myLanguage,
-              timings: data.timings,
-            });
-          }
-        },
       });
       streamer.setMuted(isAudioMuted);
       streamer.start(localStream);
@@ -199,7 +187,7 @@ export default function MeetingRoom() {
               playsInline
               muted
               disablePictureInPicture
-              className={`video-stream ${(!localStream || isVideoMuted) ? 'video-hidden' : ''}`}
+              className={`video-stream video-mirrored ${(!localStream || isVideoMuted) ? 'video-hidden' : ''}`}
             />
             {(!localStream || isVideoMuted) && (
               <div className="video-placeholder">
@@ -325,8 +313,14 @@ function RemoteVideoCard({ peerData }) {
         autoPlay
         playsInline
         disablePictureInPicture
-        className="video-stream"
+        className={`video-stream ${!peerData.stream ? 'video-hidden' : ''}`}
       />
+      {!peerData.stream && (
+        <div className="video-placeholder">
+          <div className="avatar-circle">{(peerData.username || 'P').charAt(0).toUpperCase()}</div>
+          <span>{peerData.username}</span>
+        </div>
+      )}
       <div className="video-overlay-tag">
         <span>{peerData.username}</span>
       </div>

@@ -4,10 +4,11 @@
 
 import { createAudioSocket } from '../api/ws-client';
 
-const SPEECH_RMS_THRESHOLD = 0.015;
-const PAUSE_FLUSH_MS = 500;
-const MAX_UTTERANCE_MS = 4500;
-const SILENT_ROLLOVER_MS = 2500;
+const MIN_SPEECH_RMS = 0.018;
+const NOISE_MULTIPLIER = 2.2;
+const PAUSE_FLUSH_MS = 450;
+const MAX_UTTERANCE_MS = 3500;
+const SILENT_ROLLOVER_MS = 2000;
 
 export class AudioStreamingClient {
   constructor({ roomCode, peerId, speakerName, onTranscriptReceived }) {
@@ -90,6 +91,7 @@ export class AudioStreamingClient {
       let hasSpeech = false;
       let lastSpeechTime = Date.now();
       let chunkStartTime = Date.now();
+      let noiseFloor = 0.008;
 
       this.mediaRecorder.start();
       this.intervalId = setInterval(() => {
@@ -117,9 +119,13 @@ export class AudioStreamingClient {
         }
         const rms = Math.sqrt(sumSq / timeData.length);
 
-        if (rms >= SPEECH_RMS_THRESHOLD) {
+        const dynamicThreshold = Math.max(MIN_SPEECH_RMS, noiseFloor * NOISE_MULTIPLIER);
+        if (rms >= dynamicThreshold) {
           hasSpeech = true;
           lastSpeechTime = now;
+        } else if (!hasSpeech) {
+          // Adapt noise floor slowly during background noise / silence
+          noiseFloor = noiseFloor * 0.9 + rms * 0.1;
         }
 
         // Flush complete spoken utterance on a brief pause, or cap at MAX_UTTERANCE_MS

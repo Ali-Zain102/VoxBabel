@@ -11,6 +11,7 @@ from app.providers.lid.fasttext import FastTextLID
 from app.providers.mt.google import GoogleMT
 from app.providers.mt.opus import OpusMT
 from app.providers.stt.google import GoogleSTT
+from app.providers.stt.groq import GroqSTT
 from app.providers.stt.whisper import WhisperSTT
 from app.providers.tts.google import GoogleTTS
 from app.providers.tts.piper import PiperTTS
@@ -25,8 +26,11 @@ def get_stt_provider() -> BaseSTTProvider:
     """Return active Speech-to-Text provider singleton."""
     global _stt_provider
     if _stt_provider is None:
-        if settings.STT_PROVIDER.lower() == "google":
+        provider = settings.STT_PROVIDER.lower()
+        if provider == "google":
             _stt_provider = GoogleSTT()
+        elif provider == "groq" or (provider == "whisper" and settings.GROQ_API_KEY):
+            _stt_provider = GroqSTT()
         else:
             _stt_provider = WhisperSTT(model_size=settings.WHISPER_MODEL_SIZE)
     return _stt_provider

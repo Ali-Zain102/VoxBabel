@@ -20,8 +20,10 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/voxbabel"
 
     # ── Provider toggles (local vs cloud) ──
-    STT_PROVIDER: str = "whisper"  # "whisper" | "google"
+    STT_PROVIDER: str = "whisper"  # "whisper" | "groq" | "google"
     WHISPER_MODEL_SIZE: str = "base"  # "tiny" (fastest) | "base" (balanced) | "small"
+    GROQ_API_KEY: str = ""
+    GROQ_STT_MODEL: str = "whisper-large-v3-turbo"
     MT_PROVIDER: str = "opus"  # "opus" | "google"
     TTS_PROVIDER: str = "piper"  # "piper" | "google"
 

@@ -125,9 +125,8 @@ async def websocket_audio_ingest(
             if not audio_bytes or len(audio_bytes) > MAX_CHUNK_SIZE_BYTES:
                 continue
 
-            # Determine speaker's selected language & all target languages needed in this room
-            speaker_peer = room.get_peer(peer_id)
-            speaker_lang = speaker_peer.target_language if speaker_peer else None
+            # Determine all target languages needed by listeners in this room;
+            # keep source_lang=None so spoken language is auto-detected regardless of UI target language
             target_langs = room.target_languages
 
             # Run STT + MT first without blocking on TTS so captions arrive immediately
@@ -135,7 +134,7 @@ async def websocket_audio_ingest(
                 audio_chunk=audio_bytes,
                 target_languages=target_langs,
                 speaker_name=speaker_name,
-                source_lang=speaker_lang,
+                source_lang=None,
                 synthesize_speech=False,
             )
 

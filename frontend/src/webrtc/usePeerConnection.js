@@ -85,26 +85,42 @@ export function usePeerConnection({ roomCode, peerId, username, language, onCapt
     let isMounted = true;
 
     async function initMediaAndSignaling() {
+      let stream = null;
+      const audioConstraints = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      };
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        stream = await navigator.mediaDevices.getUserMedia({
           video: true,
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
+          audio: audioConstraints,
         });
-
-        if (!isMounted) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
+      } catch (mediaErr) {
+        console.warn('Video+audio unavailable, trying audio-only:', mediaErr);
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: false,
+            audio: audioConstraints,
+          });
+        } catch (audioErr) {
+          console.warn('Could not acquire camera/mic, continuing in view mode:', audioErr);
+          setConnectionStatus('media_restricted');
         }
+      }
 
+      if (!isMounted) {
+        stream?.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      if (stream) {
         localStreamRef.current = stream;
         setLocalStream(stream);
+      }
 
-        // Connect to WebRTC signaling server
-        const signaling = createSignalingSocket({
+      // Always connect to WebRTC signaling server (even in view-only mode)
+      const signaling = createSignalingSocket({
           roomCode,
           peerId,
           username,
@@ -115,6 +131,15 @@ export function usePeerConnection({ roomCode, peerId, username, language, onCapt
             // 1. Existing peers list received on room join
             if (msg.type === 'room_peers') {
               setConnectionStatus('connected');
+              setRemotePeers((prev) => {
+                const next = { ...prev };
+                for (const peer of msg.peers) {
+                  if (!next[peer.peer_id]) {
+                    next[peer.peer_id] = { stream: null, username: peer.username || 'Participant' };
+                  }
+                }
+                return next;
+              });
               for (const peer of msg.peers) {
                 const pc = createPeerConnection(peer.peer_id, peer.username);
                 // We initiate the offer to existing peers
@@ -130,6 +155,13 @@ export function usePeerConnection({ roomCode, peerId, username, language, onCapt
 
             // 2. A new peer joined the room
             else if (msg.type === 'peer_joined') {
+              setRemotePeers((prev) => ({
+                ...prev,
+                [msg.peer_id]: {
+                  stream: prev[msg.peer_id]?.stream || null,
+                  username: msg.username || prev[msg.peer_id]?.username || 'Participant',
+                },
+              }));
               createPeerConnection(msg.peer_id, msg.username);
             }
 
@@ -193,11 +225,7 @@ export function usePeerConnection({ roomCode, peerId, username, language, onCapt
           onClose: () => setConnectionStatus('disconnected'),
         });
 
-        signalingRef.current = signaling;
-      } catch (err) {
-        console.warn('Could not acquire camera/mic, continuing in view mode:', err);
-        setConnectionStatus('media_restricted');
-      }
+      signalingRef.current = signaling;
     }
 
     initMediaAndSignaling();
