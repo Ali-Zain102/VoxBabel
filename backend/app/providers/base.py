@@ -12,7 +12,7 @@ class BaseSTTProvider(ABC):
     """Speech-to-Text provider interface."""
 
     @abstractmethod
-    async def transcribe(self, audio: bytes) -> str:
+    async def transcribe(self, audio: bytes, language: str | None = None) -> str:
         """Convert audio bytes to text transcript."""
         ...
 

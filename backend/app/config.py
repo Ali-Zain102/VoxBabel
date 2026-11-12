@@ -21,6 +21,7 @@ class Settings(BaseSettings):
 
     # ── Provider toggles (local vs cloud) ──
     STT_PROVIDER: str = "whisper"  # "whisper" | "google"
+    WHISPER_MODEL_SIZE: str = "base"  # "tiny" (fastest) | "base" (balanced) | "small"
     MT_PROVIDER: str = "opus"  # "opus" | "google"
     TTS_PROVIDER: str = "piper"  # "piper" | "google"
 

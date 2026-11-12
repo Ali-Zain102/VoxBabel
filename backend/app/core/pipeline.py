@@ -45,7 +45,7 @@ async def run_pipeline(
     timings.mark_start()
 
     # Stage 1: Speech-to-Text (STT)
-    transcript = await stt_provider.transcribe(audio_chunk)
+    transcript = await stt_provider.transcribe(audio_chunk, language=source_lang)
     timings.mark_stt()
 
     if not transcript.strip():

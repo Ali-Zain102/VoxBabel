@@ -28,7 +28,7 @@ def get_stt_provider() -> BaseSTTProvider:
         if settings.STT_PROVIDER.lower() == "google":
             _stt_provider = GoogleSTT()
         else:
-            _stt_provider = WhisperSTT()
+            _stt_provider = WhisperSTT(model_size=settings.WHISPER_MODEL_SIZE)
     return _stt_provider
 
 

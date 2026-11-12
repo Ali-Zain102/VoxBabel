@@ -4,6 +4,7 @@ VoxBabel: Real-Time AI-Powered Multilingual Voice Translation.
 FastAPI application entry point.
 """
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -17,6 +18,7 @@ from app.api.ws.captions import router as captions_router
 from app.api.ws.signaling import router as signaling_router
 from app.config import settings
 from app.db.connection import engine
+from app.providers import get_stt_provider
 
 logging.basicConfig(
     level=logging.INFO if not settings.DEBUG else logging.DEBUG,
@@ -38,6 +40,11 @@ async def lifespan(app: FastAPI):
             "Database connection not available at startup (%s). Ensure PostgreSQL is running.",
             exc,
         )
+
+    # Warm up STT model in background so first spoken chunk has no cold-start delay
+    stt = get_stt_provider()
+    if hasattr(stt, "preload"):
+        asyncio.create_task(stt.preload())
 
     yield
 

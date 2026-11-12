@@ -18,6 +18,7 @@ from app.core.pipeline import run_pipeline
 from app.core.session import session_manager
 from app.db.connection import AsyncSessionLocal
 from app.db.models import Meeting, Transcript
+from app.providers import get_tts_provider
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,34 @@ async def _persist_transcript_background(
                 await session.commit()
     except Exception as err:
         logger.debug("Failed saving transcript to database: %s", err)
+
+
+async def _synthesize_and_broadcast_tts(
+    room_code: str,
+    speaker_name: str,
+    translations: dict[str, str],
+) -> None:
+    """Synthesize TTS audio in background so text captions are never delayed by TTS."""
+    if not translations:
+        return
+    tts_provider = get_tts_provider()
+
+    async def _synth_one(lang: str, text: str) -> tuple[str, str]:
+        try:
+            audio_bytes = await tts_provider.synthesize(text, lang)
+            return lang, base64.b64encode(audio_bytes).decode("ascii")
+        except Exception as err:
+            logger.debug("Background TTS synthesis failed for %s: %s", lang, err)
+            return lang, ""
+
+    results = await asyncio.gather(*(_synth_one(lang, text) for lang, text in translations.items()))
+    tts_audio = {lang: b64 for lang, b64 in results if b64}
+    if tts_audio:
+        await session_manager.broadcast_tts_audio(
+            room_code=room_code,
+            speaker_name=speaker_name,
+            tts_audio=tts_audio,
+        )
 
 
 @router.websocket("/audio/{room_code}")
@@ -96,21 +125,24 @@ async def websocket_audio_ingest(
             if not audio_bytes or len(audio_bytes) > MAX_CHUNK_SIZE_BYTES:
                 continue
 
-            # Determine all target languages needed by listeners in this room
+            # Determine speaker's selected language & all target languages needed in this room
+            speaker_peer = room.get_peer(peer_id)
+            speaker_lang = speaker_peer.target_language if speaker_peer else None
             target_langs = room.target_languages
 
-            # Process through pipeline with TTS synthesis enabled
+            # Run STT + MT first without blocking on TTS so captions arrive immediately
             pipeline_result = await run_pipeline(
                 audio_chunk=audio_bytes,
                 target_languages=target_langs,
                 speaker_name=speaker_name,
-                synthesize_speech=True,
+                source_lang=speaker_lang,
+                synthesize_speech=False,
             )
 
             transcript = pipeline_result["transcript"]
             if transcript:
                 logger.info("Recognized speech for %s: '%s'", speaker_name, transcript)
-                # Deliver captions and localized TTS speech to listeners
+                # Deliver text captions immediately to listeners
                 await session_manager.broadcast_caption(
                     room_code=clean_code,
                     speaker_name=speaker_name,
@@ -118,8 +150,17 @@ async def websocket_audio_ingest(
                     source_lang=pipeline_result["source_lang"],
                     translations=pipeline_result["translations"],
                     timings=pipeline_result["timings"],
-                    tts_audio=pipeline_result.get("tts_audio"),
                 )
+
+                # Synthesize and stream TTS voice asynchronously in background
+                if pipeline_result["translations"]:
+                    asyncio.create_task(
+                        _synthesize_and_broadcast_tts(
+                            room_code=clean_code,
+                            speaker_name=speaker_name,
+                            translations=pipeline_result["translations"],
+                        )
+                    )
 
                 # Persist to database in background
                 asyncio.create_task(

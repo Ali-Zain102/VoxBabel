@@ -196,6 +196,38 @@ class SessionManager:
                 except Exception as exc:
                     logger.debug("Failed sending caption to peer %s: %s", peer_id, exc)
 
+    async def broadcast_tts_audio(
+        self,
+        room_code: str,
+        speaker_name: str,
+        tts_audio: dict[str, str],
+    ) -> None:
+        """Deliver synthesized TTS audio asynchronously after captions are already shown."""
+        room = self.get_room(room_code)
+        if not room or not tts_audio:
+            return
+
+        for peer_id, peer in list(room.peers.items()):
+            target_lang = peer.target_language or "en"
+            tts_b64 = tts_audio.get(target_lang, "")
+            if not tts_b64:
+                continue
+
+            target_socket = peer.caption_ws or peer.signaling_ws
+            if target_socket:
+                try:
+                    await target_socket.send_json(
+                        {
+                            "type": "caption",
+                            "audio_only": True,
+                            "speaker_name": speaker_name,
+                            "target_lang": target_lang,
+                            "tts_audio": tts_b64,
+                        }
+                    )
+                except Exception as exc:
+                    logger.debug("Failed sending TTS audio to peer %s: %s", peer_id, exc)
+
 
 # Global singleton session manager
 session_manager = SessionManager()

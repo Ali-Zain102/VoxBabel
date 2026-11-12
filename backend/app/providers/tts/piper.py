@@ -46,8 +46,17 @@ def _generate_fallback_audio(text: str, sample_rate: int = 16000) -> bytes:
     return buf.getvalue()
 
 
+EDGE_VOICE_MAP: dict[str, str] = {
+    "en": "en-US-AriaNeural",
+    "ur": "ur-PK-UzmaNeural",
+    "zh": "zh-CN-XiaoxiaoNeural",
+    "ar": "ar-SA-ZariyahNeural",
+    "es": "es-ES-ElviraNeural",
+}
+
+
 class PiperTTS(BaseTTSProvider):
-    """Local neural Text-to-Speech provider using Piper."""
+    """Local neural Text-to-Speech provider using Piper with edge-tts neural fallback."""
 
     def __init__(self, model_path: str | None = None) -> None:
         self.model_path = model_path
@@ -61,11 +70,23 @@ class PiperTTS(BaseTTSProvider):
                 self._piper_available = True
             except ImportError:
                 self._piper_available = False
-                logger.debug("piper-tts not installed; using synthesized WAV fallback.")
+                logger.debug("piper-tts not installed; using edge-tts / WAV fallback.")
         return self._piper_available
 
+    async def _synthesize_edge_tts(self, text: str, lang: str) -> bytes:
+        """Synthesize natural spoken MP3 audio via edge-tts."""
+        import edge_tts
+
+        voice = EDGE_VOICE_MAP.get(lang.lower(), "en-US-AriaNeural")
+        comm = edge_tts.Communicate(text, voice)
+        chunks: list[bytes] = []
+        async for msg in comm.stream():
+            if msg["type"] == "audio":
+                chunks.append(msg["data"])
+        return b"".join(chunks)
+
     async def synthesize(self, text: str, lang: str = "en") -> bytes:
-        """Convert text into synthesized WAV audio bytes."""
+        """Convert text into synthesized audio bytes (WAV or MP3)."""
         if not text.strip():
             return b""
 
@@ -76,7 +97,14 @@ class PiperTTS(BaseTTSProvider):
                 # Run CPU-bound synthesis in executor
                 return await loop.run_in_executor(None, self._run_piper_synthesis, text, lang)
             except Exception as exc:
-                logger.warning("Piper synthesis error: %s; using audio fallback", exc)
+                logger.warning("Piper synthesis error: %s; using fallback", exc)
+
+        try:
+            audio = await asyncio.wait_for(self._synthesize_edge_tts(text, lang), timeout=4.0)
+            if audio:
+                return audio
+        except Exception as exc:
+            logger.debug("edge-tts synthesis skipped (%s); using WAV fallback.", exc)
 
         return _generate_fallback_audio(text)
 

@@ -58,6 +58,13 @@ class OpusMT(BaseMTProvider):
     def __init__(self) -> None:
         self._models: dict[str, Any] = {}
         self._tokenizers: dict[str, Any] = {}
+        self._http_client: httpx.AsyncClient | None = None
+        self._cache: dict[tuple[str, str, str], str] = {}
+
+    def _get_http_client(self) -> httpx.AsyncClient:
+        if self._http_client is None or self._http_client.is_closed:
+            self._http_client = httpx.AsyncClient(timeout=4.0)
+        return self._http_client
 
     def _get_model_name(self, source_lang: str, target_lang: str) -> str:
         return f"Helsinki-NLP/opus-mt-{source_lang}-{target_lang}"
@@ -72,6 +79,9 @@ class OpusMT(BaseMTProvider):
             return cleaned
 
         pair = (source_lang.lower(), target_lang.lower())
+        cache_key = (pair[0], pair[1], cleaned)
+        if cache_key in self._cache:
+            return self._cache[cache_key]
 
         # Check sample translation dictionary for exact single-phrase match
         if pair in SAMPLE_TRANSLATIONS:
@@ -99,17 +109,21 @@ class OpusMT(BaseMTProvider):
         except Exception as exc:
             logger.debug("OPUS-MT local model skipped: %s", exc)
 
-        # High-accuracy online translation fallback via MyMemory API
+        # High-accuracy online translation fallback via MyMemory API (reusing pooled client)
         try:
             url = "https://api.mymemory.translated.net/get"
             params = {"q": cleaned, "langpair": f"{pair[0]}|{pair[1]}"}
-            async with httpx.AsyncClient(timeout=4.0) as client:
-                resp = await client.get(url, params=params)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    translated_text = data.get("responseData", {}).get("translatedText")
-                    if translated_text and not translated_text.startswith("MYMEMORY WARNING"):
-                        return html.unescape(translated_text).strip()
+            client = self._get_http_client()
+            resp = await client.get(url, params=params)
+            if resp.status_code == 200:
+                data = resp.json()
+                translated_text = data.get("responseData", {}).get("translatedText")
+                if translated_text and not translated_text.startswith("MYMEMORY WARNING"):
+                    result = html.unescape(translated_text).strip()
+                    if len(self._cache) >= 512:
+                        self._cache.clear()
+                    self._cache[cache_key] = result
+                    return result
         except Exception as net_exc:
             logger.debug("Online translation fallback failed: %s", net_exc)
 

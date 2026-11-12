@@ -18,7 +18,7 @@ class GoogleSTT(BaseSTTProvider):
         self.api_key = settings.GOOGLE_CLOUD_API_KEY
         self.credentials_path = settings.GOOGLE_APPLICATION_CREDENTIALS
 
-    async def transcribe(self, audio: bytes) -> str:
+    async def transcribe(self, audio: bytes, language: str | None = None) -> str:
         """Convert audio bytes to transcript via Google Cloud Speech-to-Text."""
         if not audio:
             return ""

@@ -1,7 +1,13 @@
 // VoxBabel — Microphone Capture & Audio Ingestion Client
-// Slices microphone audio every 1.5 seconds and streams chunks to backend WebSocket.
+// Uses Web Audio silence/pause detection so complete spoken phrases are streamed
+// without chopping mid-word, while keeping silent gaps off the network.
 
 import { createAudioSocket } from '../api/ws-client';
+
+const SPEECH_RMS_THRESHOLD = 0.015;
+const PAUSE_FLUSH_MS = 500;
+const MAX_UTTERANCE_MS = 4500;
+const SILENT_ROLLOVER_MS = 2500;
 
 export class AudioStreamingClient {
   constructor({ roomCode, peerId, speakerName, onTranscriptReceived }) {
@@ -12,9 +18,11 @@ export class AudioStreamingClient {
     this.audioSocket = null;
     this.mediaRecorder = null;
     this.intervalId = null;
+    this.audioCtx = null;
     this.isRecording = false;
     this.isMuted = false;
     this.stream = null;
+    this._shouldSendNextChunk = false;
   }
 
   setMuted(muted) {
@@ -56,7 +64,10 @@ export class AudioStreamingClient {
       this.mediaRecorder = new MediaRecorder(audioStream, options);
 
       this.mediaRecorder.ondataavailable = async (event) => {
-        // Do not transmit audio chunks when muted or microphone track is disabled
+        // Do not transmit silent rollovers, muted audio, or disabled mic tracks
+        if (!this._shouldSendNextChunk) return;
+        this._shouldSendNextChunk = false;
+
         if (this.isMuted) return;
         const tracks = this.stream?.getAudioTracks();
         if (tracks && tracks.length > 0 && !tracks[0].enabled) return;
@@ -67,14 +78,65 @@ export class AudioStreamingClient {
         }
       };
 
-      // Produce standalone header-complete WebM chunks every 2500ms
+      // Set up Web Audio AnalyserNode to detect natural pauses instead of chopping mid-word
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.audioCtx = new AudioCtx();
+      const source = this.audioCtx.createMediaStreamSource(audioStream);
+      const analyser = this.audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const timeData = new Float32Array(analyser.fftSize);
+
+      let hasSpeech = false;
+      let lastSpeechTime = Date.now();
+      let chunkStartTime = Date.now();
+
       this.mediaRecorder.start();
       this.intervalId = setInterval(() => {
-        if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
+        if (!this.mediaRecorder || this.mediaRecorder.state !== 'recording') return;
+
+        const now = Date.now();
+        const tracks = this.stream?.getAudioTracks();
+        const trackEnabled = !tracks || tracks.length === 0 || tracks[0].enabled;
+
+        if (this.isMuted || !trackEnabled) {
+          hasSpeech = false;
+          if (now - chunkStartTime >= SILENT_ROLLOVER_MS) {
+            this._shouldSendNextChunk = false;
+            chunkStartTime = now;
+            this.mediaRecorder.stop();
+            this.mediaRecorder.start();
+          }
+          return;
+        }
+
+        analyser.getFloatTimeDomainData(timeData);
+        let sumSq = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          sumSq += timeData[i] * timeData[i];
+        }
+        const rms = Math.sqrt(sumSq / timeData.length);
+
+        if (rms >= SPEECH_RMS_THRESHOLD) {
+          hasSpeech = true;
+          lastSpeechTime = now;
+        }
+
+        // Flush complete spoken utterance on a brief pause, or cap at MAX_UTTERANCE_MS
+        if (hasSpeech && (now - lastSpeechTime >= PAUSE_FLUSH_MS || now - chunkStartTime >= MAX_UTTERANCE_MS)) {
+          this._shouldSendNextChunk = true;
+          hasSpeech = false;
+          chunkStartTime = now;
+          this.mediaRecorder.stop();
+          this.mediaRecorder.start();
+        } else if (!hasSpeech && now - chunkStartTime >= SILENT_ROLLOVER_MS) {
+          // Discard silent buffer cleanly so the next spoken word starts fresh
+          this._shouldSendNextChunk = false;
+          chunkStartTime = now;
           this.mediaRecorder.stop();
           this.mediaRecorder.start();
         }
-      }, 2500);
+      }, 100);
 
       this.isRecording = true;
     } catch (err) {
@@ -84,6 +146,7 @@ export class AudioStreamingClient {
 
   stop() {
     this.isRecording = false;
+    this._shouldSendNextChunk = false;
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;
@@ -94,6 +157,10 @@ export class AudioStreamingClient {
       } catch {
         // Ignore
       }
+    }
+    if (this.audioCtx) {
+      this.audioCtx.close().catch(() => {});
+      this.audioCtx = null;
     }
     this.audioSocket?.close();
   }

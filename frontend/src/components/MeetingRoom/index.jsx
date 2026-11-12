@@ -37,7 +37,9 @@ export default function MeetingRoom() {
   const activeUsername = useMemo(() => username || 'Guest', [username]);
 
   const handleCaptionReceived = useCallback((caption) => {
-    addCaption(caption);
+    if (!caption.audio_only) {
+      addCaption(caption);
+    }
     // Play synthesized voice translation if provided and from another participant
     if (caption.tts_audio && caption.speaker_name !== activeUsername) {
       globalTTSPlayer.playBase64Audio(caption.tts_audio);

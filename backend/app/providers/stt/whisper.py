@@ -65,7 +65,12 @@ class WhisperSTT(BaseSTTProvider):
 
             logger.info("Loading faster-whisper model '%s' on %s...", self.model_size, self.device)
             compute_type = "int8" if self.device in ("cpu", "auto") else "default"
-            self._model = WhisperModel(self.model_size, device=self.device, compute_type=compute_type)
+            self._model = WhisperModel(
+                self.model_size,
+                device=self.device,
+                compute_type=compute_type,
+                cpu_threads=4,
+            )
             self._is_loaded = True
             logger.info("faster-whisper model loaded successfully.")
         except Exception as exc:
@@ -75,11 +80,19 @@ class WhisperSTT(BaseSTTProvider):
             self._model = None
             self._is_loaded = True
 
-    async def transcribe(self, audio: bytes) -> str:
+    async def preload(self) -> None:
+        """Preload model weights in a worker thread to avoid first-utterance cold start."""
+        if not self._is_loaded:
+            async with self._lock:
+                if not self._is_loaded:
+                    await asyncio.to_thread(self._load_model)
+
+    async def transcribe(self, audio: bytes, language: str | None = None) -> str:
         """Convert audio bytes to text transcript.
 
         Args:
             audio: Raw PCM, WAV or WebM bytes.
+            language: Optional ISO 639-1 language hint (skips per-chunk detection).
 
         Returns:
             Extracted text transcript.
@@ -87,25 +100,26 @@ class WhisperSTT(BaseSTTProvider):
         if not audio or len(audio) < 100:
             return ""
 
-        if not self._is_loaded:
-            async with self._lock:
-                if not self._is_loaded:
-                    await asyncio.to_thread(self._load_model)
+        await self.preload()
 
         if self._model is not None:
             try:
                 def _do_transcribe() -> str:
                     audio_stream = _wrap_container(audio)
-                    segments, _ = self._model.transcribe(
-                        audio_stream,
-                        beam_size=1,
-                        vad_filter=True,
-                        vad_parameters={"min_silence_duration_ms": 500},
-                        no_speech_threshold=0.6,
-                        compression_ratio_threshold=2.4,
-                        condition_on_previous_text=False,
-                        temperature=0.0,
-                    )
+                    kwargs: dict[str, Any] = {
+                        "beam_size": 1,
+                        "best_of": 1,
+                        "without_timestamps": True,
+                        "vad_filter": True,
+                        "vad_parameters": {"min_silence_duration_ms": 500, "speech_pad_ms": 400},
+                        "no_speech_threshold": 0.6,
+                        "compression_ratio_threshold": 2.4,
+                        "condition_on_previous_text": False,
+                        "temperature": 0.0,
+                    }
+                    if language:
+                        kwargs["language"] = language
+                    segments, _ = self._model.transcribe(audio_stream, **kwargs)
                     return " ".join([seg.text.strip() for seg in segments if seg.text]).strip()
 
                 text = await asyncio.to_thread(_do_transcribe)
