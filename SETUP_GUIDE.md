@@ -22,7 +22,7 @@ Before starting, ensure the following software is installed on the target machin
 Open your terminal (PowerShell, Command Prompt, or Bash) and clone the project:
 
 ```bash
-git clone https://github.com/<your-username>/VoxBabel.git
+git clone https://github.com/farhanahmad4709-hub/VoxBabel.git
 cd VoxBabel
 ```
 
