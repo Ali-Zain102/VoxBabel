@@ -21,6 +21,7 @@ fast-langdetect>=0.3           # LID  — fastText lid.176
 transformers>=4.45             # MT   — HuggingFace OPUS-MT models
 sentencepiece>=0.2             # MT   — tokenizer for OPUS-MT
 piper-tts>=1.2                 # TTS  — Piper (local, MIT license)
+edge-tts>=7.0                  # TTS  — Edge Neural TTS fallback
 
 # ── AI Providers (Cloud — Optional, Free Tier) ──
 google-cloud-speech>=2.28      # STT  — Google Cloud (60 min/month free)
