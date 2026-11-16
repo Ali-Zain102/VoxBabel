@@ -85,7 +85,7 @@ VoxBabel is rigorously benchmarked across three core research questions:
 #### 2. Backend Setup
 ```bash
 # Clone the repository
-git clone https://github.com/farhan-ahmad/VoxBabel.git
+git clone https://github.com/farhanahmad4709-hub/VoxBabel.git
 cd VoxBabel/backend
 
 # Create and activate virtual environment
