@@ -12,6 +12,7 @@ export default [
       sourceType: 'module',
       globals: {
         window: 'readonly',
+        confirm: 'readonly',
         document: 'readonly',
         navigator: 'readonly',
         fetch: 'readonly',
@@ -28,6 +29,7 @@ export default [
         RTCIceCandidate: 'readonly',
         Blob: 'readonly',
         URL: 'readonly',
+        URLSearchParams: 'readonly',
         console: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',

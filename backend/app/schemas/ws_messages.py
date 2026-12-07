@@ -1,6 +1,6 @@
 # VoxBabel Backend — WebSocket Message Schemas
 """
-Pydantic schemas for WebRTC signaling, audio ingestion, and caption broadcast.
+Pydantic schemas for WebRTC signaling, audio ingestion, live sync, and caption broadcast.
 """
 
 import uuid
@@ -17,9 +17,36 @@ class WSMessageType(str, Enum):
     PEER_JOINED = "peer_joined"
     PEER_LEFT = "peer_left"
     ROOM_PEERS = "room_peers"
+    ROOM_STATE = "room_state"
     OFFER = "offer"
     ANSWER = "answer"
     ICE_CANDIDATE = "ice_candidate"
+
+    # Live Sync & Collaboration
+    STATE_UPDATE = "state_update"
+    PEER_UPDATED = "peer_updated"
+    CHAT_SEND = "chat_send"
+    CHAT_MESSAGE = "chat_message"
+    CHAT_DELETE = "chat_delete"
+    CHAT_DELETED = "chat_deleted"
+    REACTION = "reaction"
+    POLL_VOTE = "poll_vote"
+    POLL_UPDATE = "poll_update"
+    REQUEST_UNMUTE = "request_unmute"
+    WAITING_STATUS = "waiting_status"
+
+    # Host Actions (Server-verified)
+    HOST_ACTION = "host_action"
+    SETTINGS_UPDATED = "settings_updated"
+    RECORDING_UPDATED = "recording_updated"
+    BREAKOUT_UPDATED = "breakout_updated"
+    BREAKOUT_BROADCAST = "breakout_broadcast"
+    HOST_REQUEST = "host_request"
+    REMOVED = "removed"
+    MEETING_ENDED = "meeting_ended"
+    HOST_TRANSFERRED = "host_transferred"
+    SOLO_TIMER = "solo_timer"
+    EXTEND_SOLO_TIMER = "extend_solo_timer"
 
     # Audio & Captions
     AUDIO_CHUNK = "audio_chunk"

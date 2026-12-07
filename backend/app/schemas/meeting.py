@@ -5,11 +5,12 @@ Request and response validation models for meetings, participants, and transcrip
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # Supported languages in VoxBabel
-ALLOWED_LANGUAGES = {"en", "ur", "zh", "ar", "es"}
+ALLOWED_LANGUAGES = {"en", "ur", "zh", "ar", "es", "ko", "ja"}
 
 
 class ParticipantJoin(BaseModel):
@@ -17,6 +18,7 @@ class ParticipantJoin(BaseModel):
 
     username: str = Field(..., min_length=1, max_length=100, description="Display name")
     language: str = Field(..., description="Target translation language code (e.g. 'en', 'ur')")
+    passcode: str | None = Field(default=None, description="Optional room passcode if required")
 
     @field_validator("username")
     @classmethod
@@ -53,6 +55,8 @@ class ParticipantResponse(BaseModel):
     language: str
     joined_at: datetime
     left_at: datetime | None = None
+    role: str = "member"
+    status: str = "joined"
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -61,6 +65,11 @@ class MeetingCreate(BaseModel):
     """Schema for creating a new meeting room."""
 
     host_name: str = Field(..., min_length=1, max_length=100, description="Host display name")
+    title: str | None = Field(default=None, max_length=120)
+    agenda: str | None = Field(default=None, max_length=1000)
+    scheduled_time: str | None = Field(default=None, max_length=80)
+    language: str = Field(default="en")
+    room_code: str | None = Field(default=None, max_length=16)
 
     @field_validator("host_name")
     @classmethod
@@ -69,6 +78,14 @@ class MeetingCreate(BaseModel):
         if not cleaned:
             raise ValueError("Host name cannot be blank")
         return cleaned
+
+    @field_validator("language")
+    @classmethod
+    def validate_language(cls, v: str) -> str:
+        normalized = v.strip().lower()
+        if normalized not in ALLOWED_LANGUAGES:
+            return "en"
+        return normalized
 
 
 class MeetingResponse(BaseModel):
@@ -80,6 +97,8 @@ class MeetingResponse(BaseModel):
     created_at: datetime
     ended_at: datetime | None = None
     participants: list[ParticipantResponse] = []
+    host_token: str | None = None
+    settings: dict[str, Any] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

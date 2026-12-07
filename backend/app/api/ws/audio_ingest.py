@@ -126,16 +126,18 @@ async def websocket_audio_ingest(
                 continue
 
             # Determine all target languages needed by listeners in this room;
-            # keep source_lang=None so spoken language is auto-detected regardless of UI target language
-            target_langs = room.target_languages
+            # keep source_lang=None unless host locked spoken_language
+            target_langs = room.target_languages if room.settings.translate_captions else set()
+            src_hint = None if room.settings.spoken_language == "auto" else room.settings.spoken_language
 
             # Run STT + MT first without blocking on TTS so captions arrive immediately
             pipeline_result = await run_pipeline(
                 audio_chunk=audio_bytes,
                 target_languages=target_langs,
                 speaker_name=speaker_name,
-                source_lang=None,
+                source_lang=src_hint,
                 synthesize_speech=False,
+                glossary=room.settings.glossary,
             )
 
             transcript = pipeline_result["transcript"]

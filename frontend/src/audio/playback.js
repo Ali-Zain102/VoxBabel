@@ -20,6 +20,14 @@ export class TTSAudioPlayer {
     return this.audioCtx;
   }
 
+  unlock() {
+    try {
+      this._getAudioContext();
+    } catch {
+      // ignore
+    }
+  }
+
   setEnabled(enabled) {
     this.isEnabled = enabled;
     if (!enabled) {

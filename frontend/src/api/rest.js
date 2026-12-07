@@ -3,9 +3,6 @@
 
 const API_BASE = '/api';
 
-/**
- * Custom API Error class with HTTP status code and server detail.
- */
 export class ApiError extends Error {
   constructor(message, status, detail = null) {
     super(message);
@@ -15,9 +12,6 @@ export class ApiError extends Error {
   }
 }
 
-/**
- * Base JSON fetch wrapper.
- */
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`;
   const headers = {
@@ -36,16 +30,22 @@ async function request(endpoint, options = {}) {
     );
   }
 
-  let data;
-  try {
-    data = await response.json();
-  } catch {
-    data = null;
+  const contentType = response.headers.get('content-type') || '';
+  let data = null;
+  if (contentType.includes('application/json')) {
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+  } else {
+    data = await response.text();
   }
 
   if (!response.ok) {
     const errorMessage =
-      (data && (data.detail || data.message || data.error)) ||
+      (data && typeof data === 'object' && (data.detail || data.message || data.error)) ||
+      (typeof data === 'string' && data) ||
       `Request failed with status ${response.status}`;
     throw new ApiError(errorMessage, response.status, data);
   }
@@ -53,45 +53,31 @@ async function request(endpoint, options = {}) {
   return data;
 }
 
-/**
- * Create a new meeting room.
- * @param {string} hostName Display name of the meeting host.
- * @returns {Promise<{id: string, room_code: string, host_name: string, participants: Array}>}
- */
-export async function createMeeting(hostName) {
+export async function createMeeting(hostName, options = {}) {
   return request('/meetings', {
     method: 'POST',
-    body: JSON.stringify({ host_name: hostName }),
+    body: JSON.stringify({
+      host_name: hostName,
+      title: options.title || undefined,
+      agenda: options.agenda || undefined,
+      scheduled_time: options.scheduledTime || undefined,
+      language: options.language || 'en',
+      room_code: options.roomCode || undefined,
+    }),
   });
 }
 
-/**
- * Get meeting room details and active participants.
- * @param {string} roomCode The 6-character room code.
- */
 export async function getMeeting(roomCode) {
   return request(`/meetings/${encodeURIComponent(roomCode.trim().toUpperCase())}`);
 }
 
-/**
- * Join an active meeting room with username and target language.
- * @param {string} roomCode
- * @param {string} username
- * @param {string} language
- */
-export async function joinMeeting(roomCode, username, language) {
+export async function joinMeeting(roomCode, username, language, passcode = null) {
   return request(`/meetings/${encodeURIComponent(roomCode.trim().toUpperCase())}/join`, {
     method: 'POST',
-    body: JSON.stringify({ username, language }),
+    body: JSON.stringify({ username, language, passcode: passcode || undefined }),
   });
 }
 
-/**
- * Leave a meeting room.
- * @param {string} roomCode
- * @param {string} [participantId]
- * @param {string} [username]
- */
 export async function leaveMeeting(roomCode, participantId = null, username = null) {
   return request(`/meetings/${encodeURIComponent(roomCode.trim().toUpperCase())}/leave`, {
     method: 'POST',
@@ -102,10 +88,28 @@ export async function leaveMeeting(roomCode, participantId = null, username = nu
   });
 }
 
-/**
- * Retrieve full transcript log for a meeting.
- * @param {string} roomCode
- */
 export async function getTranscripts(roomCode) {
   return request(`/meetings/${encodeURIComponent(roomCode.trim().toUpperCase())}/transcripts`);
+}
+
+export async function exportTranscriptTxt(roomCode) {
+  return request(`/meetings/${encodeURIComponent(roomCode.trim().toUpperCase())}/export/txt`);
+}
+
+export async function getHostState(roomCode, hostToken) {
+  return request(`/meetings/${encodeURIComponent(roomCode.trim().toUpperCase())}/host-state`, {
+    headers: { 'X-Host-Token': hostToken },
+  });
+}
+
+export async function exportAttendanceCsv(roomCode, hostToken) {
+  return request(`/meetings/${encodeURIComponent(roomCode.trim().toUpperCase())}/attendance/csv`, {
+    headers: { 'X-Host-Token': hostToken },
+  });
+}
+
+export async function exportPollResults(roomCode, hostToken) {
+  return request(`/meetings/${encodeURIComponent(roomCode.trim().toUpperCase())}/poll/export`, {
+    headers: { 'X-Host-Token': hostToken },
+  });
 }

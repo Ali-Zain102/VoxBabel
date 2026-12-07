@@ -47,6 +47,40 @@ def _wrap_container(audio: bytes) -> io.BytesIO:
     return wav_io
 
 
+_HALLUCINATION_PHRASES = {
+    "thank you",
+    "thank you.",
+    "thanks for watching",
+    "thanks for watching!",
+    "thank you for watching",
+    "thank you for watching.",
+    "subscribe",
+    "you",
+    "bye",
+    "bye.",
+    "mbc 뉴스",
+    "시청해주셔서 감사합니다",
+    "시청해 주셔서 감사합니다",
+    "ご視聴ありがとうございました",
+    "字幕",
+}
+
+
+def _is_junk_transcript(text: str) -> bool:
+    """Reject Whisper silence hallucinations, comma strings, and pure punctuation."""
+    cleaned = text.strip()
+    if not cleaned:
+        return True
+    # Must contain at least 2 alphanumeric / Unicode word characters
+    word_chars = [c for c in cleaned if c.isalnum()]
+    if len(word_chars) < 2:
+        return True
+    # Reject repeated single characters or comma/dot spam
+    if len(set(word_chars)) == 1 and len(word_chars) >= 4:
+        return True
+    return cleaned.lower().rstrip(".!,? ") in _HALLUCINATION_PHRASES
+
+
 class WhisperSTT(BaseSTTProvider):
     """Local Speech-to-Text provider powered by faster-whisper."""
 
@@ -87,15 +121,21 @@ class WhisperSTT(BaseSTTProvider):
                 if not self._is_loaded:
                     await asyncio.to_thread(self._load_model)
 
-    async def transcribe(self, audio: bytes, language: str | None = None) -> str:
+    async def transcribe(
+        self,
+        audio: bytes,
+        language: str | None = None,
+        initial_prompt: str | None = None,
+    ) -> str:
         """Convert audio bytes to text transcript.
 
         Args:
             audio: Raw PCM, WAV or WebM bytes.
             language: Optional ISO 639-1 language hint (skips per-chunk detection).
+            initial_prompt: Optional glossary / context prompt for domain terms.
 
         Returns:
-            Extracted text transcript.
+            Extracted text transcript (empty string if junk/silence).
         """
         if not audio or len(audio) < 100:
             return ""
@@ -117,10 +157,19 @@ class WhisperSTT(BaseSTTProvider):
                         "condition_on_previous_text": False,
                         "temperature": 0.0,
                     }
-                    if language:
+                    if language and language != "auto":
                         kwargs["language"] = language
+                    if initial_prompt:
+                        kwargs["initial_prompt"] = initial_prompt
                     segments, _ = self._model.transcribe(audio_stream, **kwargs)
-                    return " ".join([seg.text.strip() for seg in segments if seg.text]).strip()
+                    parts = []
+                    for seg in segments:
+                        if getattr(seg, "no_speech_prob", 0.0) > 0.72:
+                            continue
+                        if seg.text and not _is_junk_transcript(seg.text):
+                            parts.append(seg.text.strip())
+                    joined = " ".join(parts).strip()
+                    return "" if _is_junk_transcript(joined) else joined
 
                 text = await asyncio.to_thread(_do_transcribe)
                 return text

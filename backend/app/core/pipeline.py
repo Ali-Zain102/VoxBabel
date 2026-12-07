@@ -23,6 +23,7 @@ async def run_pipeline(
     speaker_name: str = "Speaker",
     source_lang: str | None = None,
     synthesize_speech: bool = True,
+    glossary: list[str] | None = None,
 ) -> dict[str, Any]:
     """Process a single speech audio chunk through the complete translation pipeline.
 
@@ -45,7 +46,11 @@ async def run_pipeline(
     timings.mark_start()
 
     # Stage 1: Speech-to-Text (STT)
-    transcript = await stt_provider.transcribe(audio_chunk, language=source_lang)
+    prompt = ", ".join(glossary[:30]) if glossary else None
+    if prompt and hasattr(stt_provider, "transcribe") and "initial_prompt" in stt_provider.transcribe.__code__.co_varnames:
+        transcript = await stt_provider.transcribe(audio_chunk, language=source_lang, initial_prompt=prompt)
+    else:
+        transcript = await stt_provider.transcribe(audio_chunk, language=source_lang)
     timings.mark_stt()
 
     if not transcript.strip():

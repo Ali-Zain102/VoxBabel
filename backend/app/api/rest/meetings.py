@@ -1,16 +1,20 @@
 # VoxBabel Backend — Meeting REST Endpoints
 """
-REST API routes for creating, joining, leaving, and querying meeting rooms.
+REST API routes for creating, joining, leaving, querying, and managing meeting rooms.
 """
 
+import csv
+import io
 import logging
 import secrets
 import string
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.session import session_manager
 from app.db.connection import get_db
 from app.db.models import Meeting, Participant, Transcript, utc_now
 from app.schemas.meeting import (
@@ -32,28 +36,39 @@ MAX_PARTICIPANTS_PER_ROOM = 6
 def generate_room_code(length: int = 6) -> str:
     """Generate a clean, readable uppercase alphanumeric room code."""
     alphabet = string.ascii_uppercase + string.digits
-    # Exclude ambiguous characters (0, O, 1, I)
     unambiguous = "".join(c for c in alphabet if c not in "0O1I")
     return "".join(secrets.choice(unambiguous) for _ in range(length))
+
+
+def _normalize_code(raw: str) -> str:
+    return raw.strip().upper()
 
 
 @router.post("", response_model=MeetingResponse, status_code=status.HTTP_201_CREATED)
 async def create_meeting(
     payload: MeetingCreate,
     db: AsyncSession = Depends(get_db),
-) -> Meeting:
+) -> dict:
     """Create a new meeting room and register the host."""
-    # Ensure generated code is unique
-    for _ in range(5):
-        code = generate_room_code()
+    code = _normalize_code(payload.room_code) if payload.room_code else ""
+    if code:
         existing = await db.scalar(select(Meeting).where(Meeting.room_code == code))
-        if not existing:
-            break
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Meeting code '{code}' already exists.",
+            )
     else:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to generate a unique room code. Please try again.",
-        )
+        for _ in range(5):
+            code = generate_room_code()
+            existing = await db.scalar(select(Meeting).where(Meeting.room_code == code))
+            if not existing:
+                break
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to generate a unique room code. Please try again.",
+            )
 
     meeting = Meeting(
         room_code=code,
@@ -62,27 +77,57 @@ async def create_meeting(
     db.add(meeting)
     await db.flush()
 
-    # Automatically add the host as the initial participant
     host_participant = Participant(
         meeting_id=meeting.id,
         username=payload.host_name,
-        language="en",
+        language=payload.language,
     )
     db.add(host_participant)
     await db.commit()
     await db.refresh(meeting)
-    return meeting
+
+    # Initialize live RoomSession with host token and settings
+    room = session_manager.get_or_create_room(code, host_name=payload.host_name)
+    if payload.title:
+        room.settings.title = payload.title.strip()
+    if payload.agenda:
+        room.settings.agenda = payload.agenda.strip()
+    if payload.scheduled_time:
+        room.settings.scheduled_time = payload.scheduled_time.strip()
+    room.log_action(payload.host_name, "created_meeting", code)
+
+    return {
+        "id": meeting.id,
+        "room_code": meeting.room_code,
+        "host_name": meeting.host_name,
+        "created_at": meeting.created_at,
+        "ended_at": meeting.ended_at,
+        "participants": [
+            {
+                "id": p.id,
+                "meeting_id": p.meeting_id,
+                "username": p.username,
+                "language": p.language,
+                "joined_at": p.joined_at,
+                "left_at": p.left_at,
+                "role": "host",
+                "status": "joined",
+            }
+            for p in meeting.participants
+        ],
+        "host_token": room.host_token,
+        "settings": room.settings.to_public_dict(include_passcode=True),
+    }
 
 
 @router.get("/{room_code}", response_model=MeetingResponse)
 async def get_meeting(
     room_code: str,
     db: AsyncSession = Depends(get_db),
-) -> Meeting:
-    """Get active meeting details, including participant list."""
-    clean_code = room_code.strip().upper()
-    query = select(Meeting).where(Meeting.room_code == clean_code)
-    meeting = await db.scalar(query)
+) -> dict:
+    """Get active meeting details, including participant list and public settings."""
+    clean_code = _normalize_code(room_code)
+    meeting = await db.scalar(select(Meeting).where(Meeting.room_code == clean_code))
 
     if not meeting:
         raise HTTPException(
@@ -90,13 +135,22 @@ async def get_meeting(
             detail=f"Meeting room '{clean_code}' not found.",
         )
 
-    if meeting.ended_at is not None:
+    room = session_manager.get_room(clean_code)
+    if meeting.ended_at is not None or (room and room.ended):
         raise HTTPException(
             status_code=status.HTTP_410_GONE,
             detail=f"Meeting room '{clean_code}' has already ended.",
         )
 
-    return meeting
+    return {
+        "id": meeting.id,
+        "room_code": meeting.room_code,
+        "host_name": meeting.host_name,
+        "created_at": meeting.created_at,
+        "ended_at": meeting.ended_at,
+        "participants": meeting.participants,
+        "settings": room.settings.to_public_dict(include_passcode=False) if room else None,
+    }
 
 
 @router.post("/{room_code}/join", response_model=ParticipantResponse)
@@ -104,9 +158,9 @@ async def join_meeting(
     room_code: str,
     payload: ParticipantJoin,
     db: AsyncSession = Depends(get_db),
-) -> Participant:
-    """Join an active meeting room with chosen target language."""
-    clean_code = room_code.strip().upper()
+) -> dict:
+    """Join an active meeting room with chosen target language and optional passcode."""
+    clean_code = _normalize_code(room_code)
     meeting = await db.scalar(select(Meeting).where(Meeting.room_code == clean_code))
 
     if not meeting or meeting.ended_at is not None:
@@ -115,12 +169,36 @@ async def join_meeting(
             detail=f"Meeting room '{clean_code}' is not active.",
         )
 
-    # Check capacity limit
+    room = session_manager.get_room(clean_code)
+    if room and room.ended:
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail=f"Meeting room '{clean_code}' has already ended.",
+        )
+
+    if room:
+        if payload.username.lower() in room.banned_names:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You have been removed from this meeting.",
+            )
+        if room.settings.locked:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Meeting is locked by the host.",
+            )
+        if room.settings.require_passcode and (payload.passcode or "").strip() != room.settings.passcode:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid meeting passcode.",
+            )
+
+    max_cap = room.settings.max_participants if room else MAX_PARTICIPANTS_PER_ROOM
     active_participants = [p for p in meeting.participants if p.left_at is None]
-    if len(active_participants) >= MAX_PARTICIPANTS_PER_ROOM:
+    if len(active_participants) >= max_cap:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Meeting room is full (maximum {MAX_PARTICIPANTS_PER_ROOM} participants).",
+            detail=f"Meeting room is full (maximum {max_cap} participants).",
         )
 
     participant = Participant(
@@ -131,7 +209,26 @@ async def join_meeting(
     db.add(participant)
     await db.commit()
     await db.refresh(participant)
-    return participant
+
+    join_status = "waiting" if (room and room.settings.waiting_room) else "joined"
+    if room and join_status == "waiting":
+        room.waiting[str(participant.id)] = {
+            "peer_id": str(participant.id),
+            "username": payload.username,
+            "language": payload.language,
+            "requested_at": utc_now().isoformat(),
+        }
+
+    return {
+        "id": participant.id,
+        "meeting_id": participant.meeting_id,
+        "username": participant.username,
+        "language": participant.language,
+        "joined_at": participant.joined_at,
+        "left_at": participant.left_at,
+        "role": "member",
+        "status": join_status,
+    }
 
 
 @router.post("/{room_code}/leave")
@@ -141,7 +238,7 @@ async def leave_meeting(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
     """Mark a participant as left from the meeting room."""
-    clean_code = room_code.strip().upper()
+    clean_code = _normalize_code(room_code)
     meeting = await db.scalar(select(Meeting).where(Meeting.room_code == clean_code))
 
     if not meeting:
@@ -165,13 +262,73 @@ async def leave_meeting(
     return {"status": "ok", "room_code": clean_code}
 
 
+def _verify_host_access(room_code: str, host_token: str | None) -> object:
+    room = session_manager.get_room(room_code)
+    if not room:
+        raise HTTPException(status_code=404, detail="Active meeting session not found.")
+    if not host_token or host_token != room.host_token:
+        raise HTTPException(status_code=403, detail="Host authorization required.")
+    return room
+
+
+@router.get("/{room_code}/host-state")
+async def get_host_state(
+    room_code: str,
+    x_host_token: str | None = Header(default=None),
+    token: str | None = Query(default=None),
+) -> dict:
+    """Return full host-only live state for a meeting."""
+    room = _verify_host_access(room_code, x_host_token or token)
+    return room.snapshot(for_host=True)
+
+
+@router.get("/{room_code}/attendance/csv", response_class=PlainTextResponse)
+async def export_attendance_csv(
+    room_code: str,
+    x_host_token: str | None = Header(default=None),
+    token: str | None = Query(default=None),
+) -> PlainTextResponse:
+    """Export attendance report as CSV."""
+    room = _verify_host_access(room_code, x_host_token or token)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Peer ID", "Username", "Role", "Joined At", "Left At", "Duration (sec)"])
+    for row in room.attendance:
+        writer.writerow([
+            row.get("peer_id", ""),
+            row.get("username", ""),
+            row.get("role", "member"),
+            row.get("joined_at", ""),
+            row.get("left_at") or "Still in meeting",
+            row.get("duration_sec", 0),
+        ])
+    return PlainTextResponse(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="attendance-{room.room_code}.csv"'},
+    )
+
+
+@router.get("/{room_code}/poll/export")
+async def export_poll_results(
+    room_code: str,
+    x_host_token: str | None = Header(default=None),
+    token: str | None = Query(default=None),
+) -> dict:
+    """Export current or last poll results."""
+    room = _verify_host_access(room_code, x_host_token or token)
+    if not room.poll:
+        raise HTTPException(status_code=404, detail="No poll data available.")
+    return room.public_poll()
+
+
 @router.get("/{room_code}/transcripts", response_model=list[TranscriptResponse])
 async def get_meeting_transcripts(
     room_code: str,
     db: AsyncSession = Depends(get_db),
 ) -> list[Transcript]:
     """Retrieve full transcript logs and translation timings for a meeting."""
-    clean_code = room_code.strip().upper()
+    clean_code = _normalize_code(room_code)
     meeting = await db.scalar(select(Meeting).where(Meeting.room_code == clean_code))
 
     if not meeting:
@@ -195,7 +352,7 @@ async def get_meeting_stats(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Retrieve statistical performance analytics and latency averages for a meeting session."""
-    clean_code = room_code.strip().upper()
+    clean_code = _normalize_code(room_code)
     meeting = await db.scalar(select(Meeting).where(Meeting.room_code == clean_code))
     if not meeting:
         raise HTTPException(
@@ -235,13 +392,13 @@ async def get_meeting_stats(
     }
 
 
-@router.get("/{room_code}/export/txt")
+@router.get("/{room_code}/export/txt", response_class=PlainTextResponse)
 async def export_transcript_txt(
     room_code: str,
     db: AsyncSession = Depends(get_db),
 ) -> str:
     """Export formatted plain-text conversation script of the meeting."""
-    clean_code = room_code.strip().upper()
+    clean_code = _normalize_code(room_code)
     meeting = await db.scalar(select(Meeting).where(Meeting.room_code == clean_code))
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
