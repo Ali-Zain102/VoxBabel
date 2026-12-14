@@ -12,6 +12,15 @@ import sys
 
 import uvicorn
 
+try:
+    import spaces
+
+    @spaces.GPU
+    def _zerogpu_probe():
+        return None
+except Exception:
+    pass
+
 if __name__ == "__main__":
     # Create/update tables on Supabase before serving
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=False)
