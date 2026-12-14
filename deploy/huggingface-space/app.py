@@ -38,5 +38,5 @@ if __name__ == "__main__":
     uvicorn.run(
         build_app(),
         host="0.0.0.0",
-        port=int(os.environ.get("PORT", "7860")),
+        port=7860,  # HF Space port; PORT env is 7861 on ZeroGPU (in use)
     )
