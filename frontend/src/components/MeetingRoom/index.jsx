@@ -614,6 +614,7 @@ export default function MeetingRoom() {
         share: !!meta.share,
         spotlight: !!meta.spotlight,
         role: meta.role || 'member',
+        iceState: rtc?.iceState || null,
         bg: meta.bg ? `linear-gradient(145deg,${meta.bg})` : 'linear-gradient(145deg,#3f5560,#27373f)',
       });
     });
@@ -652,6 +653,11 @@ export default function MeetingRoom() {
   }, [screenStream, activePeerId, activeUsername, remoteScreens]);
 
   const latestCaption = captions[captions.length - 1] || null;
+  const capsListRef = useRef(null);
+  useEffect(() => {
+    const el = capsListRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [captions.length, capsOpen]);
   const isPrivileged = role === 'host' || role === 'cohost';
   const stageClass =
     view === 'spot'
@@ -775,6 +781,9 @@ export default function MeetingRoom() {
                   <div className="glass tag">
                     <span className={t.mic ? '' : 'off'}>{t.mic ? ICONS.mic : ICONS.micOff}</span>
                     <span>{t.name}</span>
+                    {!t.isSelf && (t.iceState === 'failed' || t.iceState === 'disconnected') && (
+                      <span title="Camera/original voice media not connected">⚠ media</span>
+                    )}
                   </div>
                 </div>
               );
@@ -945,19 +954,27 @@ export default function MeetingRoom() {
                 ✕
               </button>
             </div>
-            <div className="ct" aria-live="polite">
-              {showOrig && (
-                <p className="orig" dir="auto">
-                  {latestCaption
-                    ? latestCaption.original_text
-                    : mediaError || 'Listening for speech…'}
-                </p>
+            <div className="ct" aria-live="polite" ref={capsListRef}>
+              {captions.length === 0 && (
+                <p className="orig">{mediaError || 'Listening for speech…'}</p>
               )}
-              {showTr && (
-                <p className="tr" dir="auto">
-                  {latestCaption ? latestCaption.translated_text : ''}
-                </p>
-              )}
+              {captions.map((c, i) => (
+                <div className="cap-item" key={`${c.speaker_name}-${i}`}>
+                  <div className="cap-who">
+                    {c.speaker_name} · {c.source_lang?.toUpperCase()} → {myLanguage.toUpperCase()}
+                  </div>
+                  {showOrig && (
+                    <p className="orig" dir="auto">
+                      <span className="cap-label">Original</span> {c.original_text}
+                    </p>
+                  )}
+                  {showTr && (
+                    <p className="tr" dir="auto">
+                      <span className="cap-label">Translation</span> {c.translated_text}
+                    </p>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
         )}
