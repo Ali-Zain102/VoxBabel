@@ -1,13 +1,15 @@
 # VoxBabel — Google Cloud Text-to-Speech Fallback Provider
 """
 Fallback TTS provider using Google Cloud Text-to-Speech API.
+
+Not wired to the real API yet: until that is done it returns no audio
+(captions still show) instead of a placeholder beep.
 """
 
 import logging
 
 from app.config import settings
 from app.providers.base import BaseTTSProvider
-from app.providers.tts.piper import _generate_fallback_audio
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +27,9 @@ class GoogleTTS(BaseTTSProvider):
             return b""
 
         if not self.api_key and not self.credentials_path:
-            logger.debug("Google Cloud credentials not configured; using synthesized WAV audio.")
-            return _generate_fallback_audio(text)
+            logger.debug("Google Cloud credentials not configured; no TTS audio.")
+            return b""
 
-        # In production, call google-cloud-texttospeech client
-        return _generate_fallback_audio(text)
+        # TODO: call google-cloud-texttospeech client with the configured credentials.
+        logger.debug("Google Cloud TTS not wired yet; no TTS audio.")
+        return b""
