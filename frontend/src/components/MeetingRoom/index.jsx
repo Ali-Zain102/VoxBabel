@@ -163,6 +163,12 @@ export default function MeetingRoom() {
   const [spotPeerId, setSpotPeerId] = useState(null);
   const [page, setPage] = useState(0);
   const [panel, setPanel] = useState(null); // null | chat | ppl | poll
+  const [unreadChat, setUnreadChat] = useState(0);
+  const panelRef = useRef(null);
+  useEffect(() => {
+    panelRef.current = panel;
+    if (panel === 'chat') setUnreadChat(0);
+  }, [panel]);
   const [handRaised, setHandRaised] = useState(false);
   const [showRx, setShowRx] = useState(false);
   const [menuOpen, setMenuOpen] = useState(null); // null | mic | shr | more
@@ -266,7 +272,13 @@ export default function MeetingRoom() {
           setRoomSettings(msg.settings);
           break;
         case 'chat_message':
-          if (msg.message) addChatMessage(msg.message);
+          if (msg.message) {
+            addChatMessage(msg.message);
+            if (msg.message.sender_id !== activePeerId && panelRef.current !== 'chat') {
+              setUnreadChat((n) => n + 1);
+              showToast(`New message from ${msg.message.sender_name || 'Participant'}`);
+            }
+          }
           break;
         case 'chat_deleted':
           markChatDeleted(msg.message_id);
@@ -1045,10 +1057,32 @@ export default function MeetingRoom() {
             <button
               type="button"
               className={`btn ${panel === 'chat' ? 'on' : ''}`}
-              aria-label="Chat"
+              style={{ position: 'relative' }}
+              aria-label={unreadChat > 0 ? `Chat, ${unreadChat} unread` : 'Chat'}
               onClick={() => setPanel((p) => (p === 'chat' ? null : 'chat'))}
             >
               {ICONS.chat}
+              {unreadChat > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: -4,
+                    right: -4,
+                    minWidth: 18,
+                    height: 18,
+                    padding: '0 5px',
+                    borderRadius: 999,
+                    background: '#e5484d',
+                    color: '#fff',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    lineHeight: '18px',
+                    textAlign: 'center',
+                  }}
+                >
+                  {unreadChat > 9 ? '9+' : unreadChat}
+                </span>
+              )}
             </button>
 
             <button

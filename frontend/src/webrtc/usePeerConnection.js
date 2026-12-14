@@ -107,14 +107,18 @@ export function usePeerConnection({
     const pc = new RTCPeerConnection(iceConfigRef.current);
     peerConnectionsRef.current.set(targetPeerId, pc);
 
-    if (localStreamRef.current && localStreamRef.current.getTracks().length > 0) {
-      localStreamRef.current.getTracks().forEach((track) => {
-        pc.addTrack(track, localStreamRef.current);
-      });
-    } else {
-      // Ensure view-only peers still negotiate ICE & receive remote audio/video
-      pc.addTransceiver('audio', { direction: 'recvonly' });
-      pc.addTransceiver('video', { direction: 'recvonly' });
+    const localTracks = localStreamRef.current?.getTracks() || [];
+    localTracks.forEach((track) => {
+      pc.addTrack(track, localStreamRef.current);
+    });
+    // Reserve sendrecv channels for missing kinds so turning mic/camera on
+    // mid-call is a replaceTrack, not a renegotiation (which silently failed
+    // for phone camera -> PC: local preview worked, peers never got video).
+    if (!localTracks.some((track) => track.kind === 'audio')) {
+      pc.addTransceiver('audio', { direction: 'sendrecv' });
+    }
+    if (!localTracks.some((track) => track.kind === 'video')) {
+      pc.addTransceiver('video', { direction: 'sendrecv' });
     }
 
     if (screenStreamRef.current) {
@@ -568,9 +572,11 @@ export function usePeerConnection({
           localStreamRef.current.addTrack(newTrack);
         }
         for (const [targetPeerId, pc] of peerConnectionsRef.current.entries()) {
-          const existingSender = pc.getSenders().find((sender) => sender.track?.kind === 'audio');
-          if (existingSender) {
-            await existingSender.replaceTrack(newTrack);
+          const audioTransceiver = pc
+            .getTransceivers()
+            .find((tr) => tr.receiver.track?.kind === 'audio');
+          if (audioTransceiver) {
+            await audioTransceiver.sender.replaceTrack(newTrack);
           } else {
             pc.addTrack(newTrack, localStreamRef.current);
             await renegotiatePeer(targetPeerId, pc);
@@ -618,11 +624,15 @@ export function usePeerConnection({
           setLocalStream(new MediaStream(localStreamRef.current.getTracks()));
         }
         for (const [targetPeerId, pc] of peerConnectionsRef.current.entries()) {
-          const existingSender = pc
-            .getSenders()
-            .find((sender) => sender.track?.kind === 'video' && !screenSendersRef.current.has(targetPeerId));
-          if (existingSender) {
-            await existingSender.replaceTrack(newTrack);
+          const videoTransceiver = pc
+            .getTransceivers()
+            .find(
+              (tr) =>
+                tr.receiver.track?.kind === 'video' &&
+                tr.sender !== screenSendersRef.current.get(targetPeerId),
+            );
+          if (videoTransceiver) {
+            await videoTransceiver.sender.replaceTrack(newTrack);
           } else {
             pc.addTrack(newTrack, localStreamRef.current);
             await renegotiatePeer(targetPeerId, pc);
