@@ -5,7 +5,6 @@ Pydantic schemas for WebRTC signaling, audio ingestion, live sync, and caption b
 
 import uuid
 from datetime import datetime, timezone
-
 from enum import Enum
 from typing import Any
 
