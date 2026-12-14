@@ -8,10 +8,13 @@ import logging
 import secrets
 import time
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
+
 from typing import Any
 
 from fastapi import WebSocket
+
+UTC = timezone.utc  # noqa: UP017 - Python 3.10 compat (HF Space)
 
 logger = logging.getLogger(__name__)
 

@@ -11,13 +11,16 @@ import asyncio
 import logging
 import secrets
 import time
-from datetime import UTC, datetime
+from datetime import datetime, timezone
+
 from typing import Any
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 from app.core.session import ConnectedPeer, RoomSession, session_manager
 from app.schemas.ws_messages import WSMessageType
+
+UTC = timezone.utc  # noqa: UP017 - Python 3.10 compat (HF Space)
 
 logger = logging.getLogger(__name__)
 

@@ -4,11 +4,14 @@ Pydantic schemas for WebRTC signaling, audio ingestion, live sync, and caption b
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime, timezone
+
 from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel, Field
+
+UTC = timezone.utc  # noqa: UP017 - Python 3.10 compat (HF Space)
 
 
 class WSMessageType(str, Enum):
