@@ -1,0 +1,18 @@
+# VoxBabel backend runtime deps for HF Space (trimmed: no eval/dev/google)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+websockets>=13.0
+pydantic>=2.0
+pydantic-settings>=2.0
+sqlalchemy[asyncio]>=2.0
+asyncpg>=0.30
+aiosqlite>=0.20
+alembic>=1.14
+faster-whisper>=1.1
+fast-langdetect>=0.3
+transformers>=4.45
+sentencepiece>=0.2
+piper-tts>=1.2
+edge-tts>=7.0
+numpy>=1.26
+soundfile>=0.12
