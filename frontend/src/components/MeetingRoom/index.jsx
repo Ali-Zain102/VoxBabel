@@ -373,6 +373,7 @@ export default function MeetingRoom() {
     peerId: activePeerId,
     username: activeUsername,
     language: myLanguage,
+    voiceGender,
     hostToken,
     initialMic,
     initialCam,
