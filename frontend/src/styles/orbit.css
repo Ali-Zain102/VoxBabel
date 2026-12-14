@@ -610,7 +610,7 @@ select.fld option { background: #121728; color: #fff; }
 }
 .chip:hover { color: #fff; background: rgba(255, 255, 255, 0.14); }
 .chip[aria-pressed="true"] { color: #fff; background: rgba(255, 255, 255, 0.2); border-color: rgba(255, 255, 255, 0.3); }
-.ct { display: flex; flex-direction: column; gap: 3px; min-width: 0; max-height: 190px; overflow-y: auto; scroll-behavior: smooth; padding-right: 4px; }
+.ct { display: flex; flex-direction: column; gap: 3px; min-width: 0; max-height: 96px; overflow-y: auto; scroll-behavior: smooth; padding-right: 4px; }
 .ct p { margin: 0; overflow-wrap: anywhere; line-height: 1.35; }
 .ct .orig { font-size: 16px; opacity: 0.88; }
 .ct .tr { font-size: 17px; font-weight: 550; }
