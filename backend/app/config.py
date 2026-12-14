@@ -3,8 +3,10 @@
 Application settings loaded from environment variables.
 """
 
+from typing import Annotated
+
 from pydantic import field_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, NoDecode
 
 
 class Settings(BaseSettings):
@@ -15,7 +17,7 @@ class Settings(BaseSettings):
     DEBUG: bool = True
 
     # ── CORS ──
-    CORS_ORIGINS: list[str] = ["http://localhost:5173"]  # Vite dev server
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:5173"]  # Vite dev server
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
