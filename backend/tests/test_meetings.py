@@ -126,7 +126,7 @@ async def test_leave_meeting(client: AsyncClient):
 
     join_res = await client.post(
         f"/api/meetings/{room_code}/join",
-        json={"username": "Tahir Khan", "language": "zh"},
+        json={"username": "Tahir Khan", "language": "ur"},
     )
     participant_id = join_res.json()["id"]
 
