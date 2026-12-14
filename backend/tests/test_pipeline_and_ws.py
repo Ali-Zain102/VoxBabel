@@ -75,15 +75,26 @@ def test_audio_chunker_segmentation():
 
 
 @pytest.mark.asyncio
-async def test_tts_synthesis_and_fallbacks():
-    """Verify PiperTTS and GoogleTTS synthesize audio and pipeline returns tts_audio."""
+async def test_tts_synthesis_and_fallbacks(monkeypatch):
+    """Verify PiperTTS returns edge-tts audio, fails silent, pipeline returns tts_audio."""
     from app.providers import get_mt_provider, get_stt_provider, get_tts_provider
     from app.providers.tts.piper import PiperTTS
 
+    async def fake_edge_tts(self, text, lang, gender="female"):
+        return b"fake-mp3-audio-bytes"
+
+    # No network in tests: stub the edge-tts call.
+    monkeypatch.setattr(PiperTTS, "_synthesize_edge_tts", fake_edge_tts)
     tts = PiperTTS()
     audio_bytes = await tts.synthesize("Hello world, this is a test.", "en")
-    assert isinstance(audio_bytes, bytes)
-    assert len(audio_bytes) > 44  # Valid WAV header + PCM samples
+    assert audio_bytes == b"fake-mp3-audio-bytes"
+
+    async def failing_edge_tts(self, text, lang, gender="female"):
+        raise RuntimeError("network down")
+
+    # Failure returns no audio (captions only), never a placeholder beep.
+    monkeypatch.setattr(PiperTTS, "_synthesize_edge_tts", failing_edge_tts)
+    assert await tts.synthesize("Hello world, this is a test.", "en") == b""
 
     # Factory methods return valid instances
     assert get_tts_provider() is not None
