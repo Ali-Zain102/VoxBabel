@@ -1,7 +1,7 @@
 // VoxBabel — REST API Client
 // Centralized fetch wrapper with typed error handling and API routing.
 
-const API_BASE = '/api';
+const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
 export class ApiError extends Error {
   constructor(message, status, detail = null) {

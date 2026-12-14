@@ -24,8 +24,8 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # Copy backend application and Alembic migrations
 COPY . /app/
 
-# Expose FastAPI port
-EXPOSE 8000
+# Hugging Face Spaces route to port 7860; PORT env can override
+EXPOSE 7860
 
 # Run database migrations and start production server
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]

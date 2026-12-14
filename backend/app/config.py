@@ -3,6 +3,7 @@
 Application settings loaded from environment variables.
 """
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -15,6 +16,14 @@ class Settings(BaseSettings):
 
     # ── CORS ──
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]  # Vite dev server
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def _parse_cors_origins(cls, value):
+        # Accept JSON list (pydantic default) or comma-separated origins from env
+        if isinstance(value, str) and not value.strip().startswith("["):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
 
     # ── Database ──
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/voxbabel"

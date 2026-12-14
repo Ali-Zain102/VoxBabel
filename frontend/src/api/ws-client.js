@@ -2,6 +2,8 @@
 // Manages real-time connections for WebRTC signaling, live sync, audio streaming, and captions.
 
 function getWebSocketUrl(path) {
+  const base = import.meta.env.VITE_WS_BASE;
+  if (base) return `${base.replace(/\/$/, '')}${path}`;
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = window.location.host;
   return `${protocol}//${host}${path}`;
