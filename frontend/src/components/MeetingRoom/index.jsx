@@ -163,17 +163,27 @@ export default function MeetingRoom() {
   const [spotPeerId, setSpotPeerId] = useState(null);
   const [page, setPage] = useState(0);
   const [panel, setPanel] = useState(null); // null | chat | ppl | poll
-  const [unreadChat, setUnreadChat] = useState(0);
   const panelRef = useRef(null);
   useEffect(() => {
     panelRef.current = panel;
-    if (panel === 'chat') setUnreadChat(0);
   }, [panel]);
   const [handRaised, setHandRaised] = useState(false);
   const [showRx, setShowRx] = useState(false);
   const [menuOpen, setMenuOpen] = useState(null); // null | mic | shr | more
   const [flyingRx, setFlyingRx] = useState([]);
   const [chatInput, setChatInput] = useState('');
+  const [seenOtherChat, setSeenOtherChat] = useState(null);
+  const otherChatCount = chatMessages.filter(
+    (m) => m.sender_id !== activePeerId && !m.deleted,
+  ).length;
+  useEffect(() => {
+    // Baseline: history present at join is not unread. Opening chat marks all seen.
+    if (seenOtherChat === null || panel === 'chat') setSeenOtherChat(otherChatCount);
+  }, [panel, otherChatCount, seenOtherChat]);
+  const unreadChat =
+    panel === 'chat' || seenOtherChat === null
+      ? 0
+      : Math.max(0, otherChatCount - seenOtherChat);
   const [dmTarget, setDmTarget] = useState('');
   const [toast, setToast] = useState('');
   const [clockSec, setClockSec] = useState(0);
@@ -275,7 +285,6 @@ export default function MeetingRoom() {
           if (msg.message) {
             addChatMessage(msg.message);
             if (msg.message.sender_id !== activePeerId && panelRef.current !== 'chat') {
-              setUnreadChat((n) => n + 1);
               showToast(`New message from ${msg.message.sender_name || 'Participant'}`);
             }
           }
