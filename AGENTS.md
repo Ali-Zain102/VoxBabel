@@ -34,6 +34,6 @@
   - `npm run lint`
   - `npm run build`
 
-## Git Remotes
-- `origin`: `https://github.com/farhanahmad4709-hub/VoxBabel.git` (`main`)
-- `personal`: `https://github.com/Ali-Zain102/VoxBabel.git`
+## Git Remotes & Workflow
+- `personal` (**default push target**): `https://github.com/Ali-Zain102/VoxBabel.git` (`main` tracks `personal/main`)
+- `origin` (**upstream / Farhan's repo**): `https://github.com/farhanahmad4709-hub/VoxBabel.git` — only push here or open PRs to `origin` when explicitly requested.
