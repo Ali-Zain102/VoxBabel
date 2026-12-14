@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import JSON
 
-UTC = timezone.utc  # Python 3.10 compat (HF Space runtime)
+UTC = timezone.utc  # noqa: UP017 - Python 3.10 compat (HF Space runtime)
 
 from app.db.connection import Base
 
