@@ -16,3 +16,4 @@ piper-tts>=1.2
 edge-tts>=7.0
 numpy>=1.26
 soundfile>=0.12
+huggingface-hub<1.0  # gradio 5.0.0 needs HfFolder
