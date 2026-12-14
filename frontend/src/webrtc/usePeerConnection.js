@@ -191,6 +191,11 @@ export function usePeerConnection({
 
     pc.oniceconnectionstatechange = () => {
       const st = pc.iceConnectionState;
+      setRemotePeers((prev) =>
+        prev[targetPeerId]
+          ? { ...prev, [targetPeerId]: { ...prev[targetPeerId], iceState: st } }
+          : prev,
+      );
       if (st === 'connected' || st === 'completed') {
         setIceStatus('connected');
         setMediaError(null);
@@ -501,6 +506,14 @@ export function usePeerConnection({
       });
 
       signalingRef.current = signaling;
+      // Announce real mic/cam state so other tiles do not show stale muted icons
+      setTimeout(() => {
+        signalingRef.current?.send({
+          type: 'state_update',
+          mic: initialMicRef.current,
+          cam: initialCamRef.current,
+        });
+      }, 800);
 
       // Monitor WebRTC RTT for network quality indicator
       statsInterval = setInterval(async () => {
