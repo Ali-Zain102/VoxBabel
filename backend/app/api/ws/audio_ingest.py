@@ -140,10 +140,17 @@ async def websocket_audio_ingest(
             if not audio_bytes or len(audio_bytes) > MAX_CHUNK_SIZE_BYTES:
                 continue
 
-            # Determine all target languages needed by listeners in this room;
-            # keep source_lang=None unless host locked spoken_language
+            # Determine all target languages needed by listeners in this room.
+            # Source language: host lock wins; otherwise trust the speaker's own
+            # selected language so Whisper is not left auto-detecting (which
+            # guesses Urdu as Icelandic/French/Spanish on the base model).
             target_langs = room.target_languages if room.settings.translate_captions else set()
-            src_hint = None if room.settings.spoken_language == "auto" else room.settings.spoken_language
+            speaker = room.peers.get(peer_id)
+            src_hint = (
+                room.settings.spoken_language
+                if room.settings.spoken_language != "auto"
+                else (speaker.target_language if speaker else None)
+            )
 
             # Run STT + MT first without blocking on TTS so captions arrive immediately
             pipeline_result = await run_pipeline(

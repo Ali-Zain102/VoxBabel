@@ -9,14 +9,10 @@ import { sendLanguageUpdate } from '../../webrtc/signaling';
 import { usePeerConnection } from '../../webrtc/usePeerConnection';
 import OrbiMascot from '../OrbiMascot/index.jsx';
 
+// Testing lock: English + Urdu only.
 const LANGUAGES = [
   { code: 'en', label: 'English' },
   { code: 'ur', label: 'Urdu' },
-  { code: 'zh', label: 'Chinese' },
-  { code: 'ar', label: 'Arabic' },
-  { code: 'es', label: 'Spanish' },
-  { code: 'ko', label: 'Korean' },
-  { code: 'ja', label: 'Japanese' },
 ];
 
 const REACTIONS = ['👏', '❤️', '😂', '🎉', '👍', '😮'];

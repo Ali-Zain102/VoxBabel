@@ -9,8 +9,10 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-# Supported languages in VoxBabel
-ALLOWED_LANGUAGES = {"en", "ur", "zh", "ar", "es", "ko", "ja"}
+# Supported languages in VoxBabel.
+# Testing lock: English + Urdu only, so speech recognition never guesses
+# another language. Other languages stay in the code for later.
+ALLOWED_LANGUAGES = {"en", "ur"}
 
 
 class ParticipantJoin(BaseModel):
