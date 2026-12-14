@@ -683,6 +683,8 @@ async def websocket_signaling(
             elif msg_type == WSMessageType.LANGUAGE_UPDATE.value:
                 new_lang = data.get("target_lang", "en")
                 session_manager.update_language(clean_code, peer_id, new_lang)
+                if "voice_gender" in data and data["voice_gender"] in ("male", "female"):
+                    peer.voice_gender = data["voice_gender"]
 
             elif msg_type == WSMessageType.STATE_UPDATE.value:
                 await _handle_state_update(room, peer_id, data, websocket)

@@ -2,7 +2,7 @@
 :root {
   color-scheme: dark;
   --ink: #f4f6ff;
-  --dim: rgba(235, 240, 255, 0.62);
+  --dim: rgba(235, 240, 255, 0.72);
   --glass: rgba(255, 255, 255, 0.09);
   --glass2: rgba(255, 255, 255, 0.16);
   --edge: rgba(255, 255, 255, 0.34);
@@ -1077,6 +1077,22 @@ select.fld option { background: #121728; color: #fff; }
   color: #fff;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  .stage.panel, .screens.panel, .caps.panel {
+    margin-right: 0;
+  }
+  .stage {
+    gap: 12px;
+  }
+}
+
 @media (hover: none) {
   .tile:hover, .btn:hover, .btnp:hover, .bb:hover i, .go:hover:not(:disabled) {
     transform: none;
@@ -1194,13 +1210,31 @@ select.fld option { background: #121728; color: #fff; }
     margin-left: auto;
   }
   .chip {
-    padding: 3px 8px;
-    font-size: 11px;
+    padding: 6px 10px;
+    min-height: 36px;
+    font-size: 12px;
+  }
+  .caps .x {
+    width: 36px;
+    height: 36px;
+    font-size: 12px;
+    margin-left: auto;
+  }
+  .ct p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
   }
   .ct .orig { font-size: 12px; }
   .ct .tr { font-size: 15px; }
 
-  /* Control Dock */
+  /* Inputs >= 16px to prevent iPhone Safari auto-zoom */
+  .fld, .send input, select, textarea {
+    font-size: 16px;
+  }
+
+  /* Control Dock (>= 44px touch targets) */
   .dockwrap {
     width: 100%;
   }
@@ -1212,21 +1246,21 @@ select.fld option { background: #121728; color: #fff; }
     overflow: hidden;
   }
   .btn {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
   }
   .btn svg {
-    width: 19px;
-    height: 19px;
+    width: 20px;
+    height: 20px;
   }
   .caret {
-    width: 20px;
-    height: 42px;
+    width: 22px;
+    height: 44px;
   }
   .btn.leave {
     padding: 0 14px;
     font-size: 13px;
-    height: 40px;
+    height: 44px;
   }
   .sep {
     height: 22px;

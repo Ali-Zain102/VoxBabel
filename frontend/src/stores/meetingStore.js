@@ -27,6 +27,7 @@ export const useMeetingStore = create((set, get) => ({
   username: initialSession.username || '',
   participantId: initialSession.participantId || null,
   myLanguage: initialSession.language || 'en',
+  voiceGender: initialSession.voiceGender || 'female',
   hostToken: initialSession.hostToken || null,
   role: initialSession.role || 'member',
   initialMic: initialSession.initialMic !== undefined ? initialSession.initialMic : true,
@@ -83,6 +84,12 @@ export const useMeetingStore = create((set, get) => ({
     set({ myLanguage: lang });
     const s = getInitialSession();
     saveSession({ ...s, language: lang });
+  },
+
+  setVoiceGender: (voiceGender) => {
+    set({ voiceGender });
+    const s = getInitialSession();
+    saveSession({ ...s, voiceGender });
   },
 
   setJoinStatus: (joinStatus) => set({ joinStatus }),

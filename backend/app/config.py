@@ -31,7 +31,12 @@ class Settings(BaseSettings):
     GOOGLE_CLOUD_API_KEY: str = ""
     GOOGLE_APPLICATION_CREDENTIALS: str = ""
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    # ── WebRTC TURN Relay (optional, issued to joined clients by backend) ──
+    TURN_URL: str = ""
+    TURN_USERNAME: str = ""
+    TURN_CREDENTIAL: str = ""
+
+    model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 
 
 settings = Settings()

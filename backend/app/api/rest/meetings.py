@@ -14,6 +14,7 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.session import session_manager
 from app.db.connection import get_db
 from app.db.models import Meeting, Participant, Transcript, utc_now
@@ -42,6 +43,35 @@ def generate_room_code(length: int = 6) -> str:
 
 def _normalize_code(raw: str) -> str:
     return raw.strip().upper()
+
+
+@router.get("/ice-servers")
+async def get_ice_servers() -> dict:
+    """Return WebRTC STUN/TURN ICE server configuration from backend."""
+    servers: list[dict] = [
+        {"urls": "stun:stun.l.google.com:19302"},
+        {"urls": "stun:stun1.l.google.com:19302"},
+    ]
+    turn_url = settings.TURN_URL.strip()
+    if turn_url:
+        urls = (
+            [
+                "turn:global.relay.metered.ca:80",
+                "turn:global.relay.metered.ca:80?transport=tcp",
+                "turn:global.relay.metered.ca:443",
+                turn_url,
+            ]
+            if "global.relay.metered.ca" in turn_url
+            else turn_url
+        )
+        servers.append(
+            {
+                "urls": urls,
+                "username": settings.TURN_USERNAME.strip(),
+                "credential": settings.TURN_CREDENTIAL.strip(),
+            }
+        )
+    return {"iceServers": servers}
 
 
 @router.post("", response_model=MeetingResponse, status_code=status.HTTP_201_CREATED)

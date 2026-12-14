@@ -61,21 +61,36 @@ async def _synthesize_and_broadcast_tts(
     speaker_name: str,
     translations: dict[str, str],
 ) -> None:
-    """Synthesize TTS audio in background so text captions are never delayed by TTS."""
+    """Synthesize TTS audio in background for each requested (language, gender) pair."""
     if not translations:
         return
+    room = session_manager.get_room(room_code)
     tts_provider = get_tts_provider()
 
-    async def _synth_one(lang: str, text: str) -> tuple[str, str]:
-        try:
-            audio_bytes = await tts_provider.synthesize(text, lang)
-            return lang, base64.b64encode(audio_bytes).decode("ascii")
-        except Exception as err:
-            logger.debug("Background TTS synthesis failed for %s: %s", lang, err)
-            return lang, ""
+    needed_pairs: set[tuple[str, str]] = set()
+    if room:
+        for peer in room.peers.values():
+            lang = peer.target_language or "en"
+            if lang in translations:
+                needed_pairs.add((lang, peer.voice_gender or "female"))
+    if not needed_pairs:
+        needed_pairs = {(lang, "female") for lang in translations}
 
-    results = await asyncio.gather(*(_synth_one(lang, text) for lang, text in translations.items()))
-    tts_audio = {lang: b64 for lang, b64 in results if b64}
+    async def _synth_one(lang: str, gender: str, text: str) -> tuple[str, str]:
+        try:
+            if "gender" in tts_provider.synthesize.__code__.co_varnames:
+                audio_bytes = await tts_provider.synthesize(text, lang, gender=gender)
+            else:
+                audio_bytes = await tts_provider.synthesize(text, lang)
+            return f"{lang}:{gender}", base64.b64encode(audio_bytes).decode("ascii")
+        except Exception as err:
+            logger.debug("Background TTS synthesis failed for %s (%s): %s", lang, gender, err)
+            return f"{lang}:{gender}", ""
+
+    results = await asyncio.gather(
+        *(_synth_one(lang, gender, translations[lang]) for lang, gender in needed_pairs)
+    )
+    tts_audio = {key: b64 for key, b64 in results if b64}
     if tts_audio:
         await session_manager.broadcast_tts_audio(
             room_code=room_code,

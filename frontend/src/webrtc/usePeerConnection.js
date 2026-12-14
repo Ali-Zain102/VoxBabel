@@ -2,8 +2,16 @@
 // Manages RTCPeerConnection mesh, screen sharing, speaking detection, and room sync.
 
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { getIceServers } from '../api/rest';
 import { createSignalingSocket } from '../api/ws-client';
 import { sendAnswer, sendIceCandidate, sendOffer } from './signaling';
+
+const VIDEO_CONSTRAINTS = {
+  facingMode: 'user',
+  width: { ideal: 640, max: 1280 },
+  height: { ideal: 480, max: 720 },
+  frameRate: { ideal: 24, max: 30 },
+};
 
 const turnUrl = (import.meta.env.VITE_TURN_URL || '').trim();
 const turnUser = (import.meta.env.VITE_TURN_USERNAME || '').trim();
@@ -64,6 +72,7 @@ export function usePeerConnection({
   const incomingStreamsRef = useRef(new Map()); // streamId -> { peerId, stream, username }
   const pendingIceRef = useRef(new Map()); // peerId -> RTCIceCandidateInit[]
   const peerConnectionsRef = useRef(new Map()); // peerId -> RTCPeerConnection
+  const iceConfigRef = useRef(ICE_SERVERS);
   const onCaptionRef = useRef(onCaptionReceived);
   const onSyncRef = useRef(onSyncEvent);
   const initialMicRef = useRef(initialMic);
@@ -93,7 +102,7 @@ export function usePeerConnection({
       return peerConnectionsRef.current.get(targetPeerId);
     }
 
-    const pc = new RTCPeerConnection(ICE_SERVERS);
+    const pc = new RTCPeerConnection(iceConfigRef.current);
     peerConnectionsRef.current.set(targetPeerId, pc);
 
     if (localStreamRef.current && localStreamRef.current.getTracks().length > 0) {
@@ -165,18 +174,26 @@ export function usePeerConnection({
       }
     };
 
+    pc.onicecandidateerror = (event) => {
+      if (event.errorCode && event.errorCode !== 701) {
+        console.warn('ICE candidate error:', event.errorCode, event.errorText, event.url);
+        if (event.errorCode === 401 || event.errorCode === 403) {
+          setMediaError(`TURN auth failed (${event.errorCode}): check VITE_TURN_USERNAME / VITE_TURN_CREDENTIAL.`);
+        }
+      }
+    };
+
     pc.oniceconnectionstatechange = () => {
       const st = pc.iceConnectionState;
       if (st === 'connected' || st === 'completed') {
         setIceStatus('connected');
+        setMediaError(null);
       } else if (st === 'checking' || st === 'new') {
         setIceStatus('checking');
       } else if (st === 'disconnected') {
         setIceStatus('checking');
-        pc.restartIce?.();
       } else if (st === 'failed') {
         setIceStatus('failed');
-        setMediaError('Media blocked by NAT/firewall (different networks). Add a TURN server in frontend/.env.');
       }
     };
 
@@ -210,6 +227,15 @@ export function usePeerConnection({
     const pcs = peerConnectionsRef.current;
 
     async function initMediaAndSignaling() {
+      try {
+        const iceData = await getIceServers();
+        if (iceData?.iceServers?.length) {
+          iceConfigRef.current = { iceCandidatePoolSize: 4, iceServers: iceData.iceServers };
+        }
+      } catch {
+        // Use fallback ICE_SERVERS
+      }
+
       let stream = null;
       const audioConstraints = {
         echoCancellation: true,
@@ -218,7 +244,7 @@ export function usePeerConnection({
       };
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
+          video: VIDEO_CONSTRAINTS,
           audio: audioConstraints,
         });
         setMediaError(null);
@@ -509,15 +535,23 @@ export function usePeerConnection({
   const toggleAudio = useCallback(async () => {
     if (localStreamRef.current) {
       const audioTrack = localStreamRef.current.getAudioTracks()[0];
-      if (audioTrack) {
+      if (audioTrack && audioTrack.readyState === 'live') {
         const nextEnabled = !audioTrack.enabled;
         audioTrack.enabled = nextEnabled;
         setIsAudioMuted(!nextEnabled);
         signalingRef.current?.send({ type: 'state_update', mic: nextEnabled });
         return nextEnabled;
       }
+      if (audioTrack) {
+        localStreamRef.current.removeTrack(audioTrack);
+        audioTrack.stop();
+      }
     }
-    // Lazily acquire microphone if it wasn't captured initially
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMediaError('Microphone requires HTTPS on other devices (use your HTTPS tunnel link).');
+      return false;
+    }
+    // Lazily acquire microphone if it wasn't captured initially or ended
     try {
       const s = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -530,13 +564,15 @@ export function usePeerConnection({
         } else {
           localStreamRef.current.addTrack(newTrack);
         }
-        peerConnectionsRef.current.forEach((pc) => {
-          pc.addTrack(newTrack, localStreamRef.current);
-          renegotiatePeer(
-            [...peerConnectionsRef.current.entries()].find(([, v]) => v === pc)?.[0],
-            pc,
-          );
-        });
+        for (const [targetPeerId, pc] of peerConnectionsRef.current.entries()) {
+          const existingSender = pc.getSenders().find((sender) => sender.track?.kind === 'audio');
+          if (existingSender) {
+            await existingSender.replaceTrack(newTrack);
+          } else {
+            pc.addTrack(newTrack, localStreamRef.current);
+            await renegotiatePeer(targetPeerId, pc);
+          }
+        }
         setIsAudioMuted(false);
         signalingRef.current?.send({ type: 'state_update', mic: true });
         return true;
@@ -562,9 +598,13 @@ export function usePeerConnection({
         videoTrack.stop();
       }
     }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMediaError('Camera requires HTTPS on other devices (use your HTTPS tunnel link).');
+      return false;
+    }
     // Lazily acquire camera if it wasn't captured initially or ended
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+      const s = await navigator.mediaDevices.getUserMedia({ video: VIDEO_CONSTRAINTS });
       const newTrack = s.getVideoTracks()[0];
       if (newTrack) {
         if (!localStreamRef.current) {

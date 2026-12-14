@@ -125,6 +125,8 @@ export default function MeetingRoom() {
     participantId,
     myLanguage,
     setLanguage,
+    voiceGender,
+    setVoiceGender,
     hostToken,
     role,
     setRole,
@@ -358,7 +360,6 @@ export default function MeetingRoom() {
     isSpeaking,
     mediaError,
     connectionStatus,
-    iceStatus,
     networkQuality,
     toggleAudio,
     toggleVideo,
@@ -485,7 +486,14 @@ export default function MeetingRoom() {
     if (signalingClient) {
       sendLanguageUpdate(signalingClient, newLang);
     }
-    sendSync({ type: 'language_update', target_lang: newLang });
+    sendSync({ type: 'language_update', target_lang: newLang, voice_gender: voiceGender });
+  };
+
+  const handleToggleVoiceGender = () => {
+    const next = voiceGender === 'female' ? 'male' : 'female';
+    setVoiceGender(next);
+    sendSync({ type: 'language_update', target_lang: myLanguage, voice_gender: next });
+    showToast(`Translated voice: ${next === 'male' ? 'Male' : 'Female'}`);
   };
 
   const handleShareToggle = async () => {
@@ -685,11 +693,6 @@ export default function MeetingRoom() {
             {(isOffline || connectionStatus === 'reconnecting') && (
               <div className="glass pill badge">
                 <b>{isOffline ? 'Offline' : 'Reconnecting…'}</b>
-              </div>
-            )}
-            {iceStatus === 'failed' && (
-              <div className="glass pill badge" title="Configure TURN in frontend/.env for Wi-Fi <-> Cellular">
-                <b>Media NAT Blocked (TURN needed)</b>
               </div>
             )}
             {soloLeftSec !== null && (
@@ -910,11 +913,21 @@ export default function MeetingRoom() {
               >
                 {ttsEnabled ? 'Voice On' : 'Voice Off'}
               </button>
+              {ttsEnabled && (
+                <button
+                  type="button"
+                  className="chip"
+                  aria-label="Switch translated voice gender"
+                  onClick={handleToggleVoiceGender}
+                >
+                  {voiceGender === 'male' ? 'Male' : 'Female'}
+                </button>
+              )}
               <button type="button" className="x" aria-label="Hide captions" onClick={() => setCapsOpen(false)}>
                 ✕
               </button>
             </div>
-            <div className="ct">
+            <div className="ct" aria-live="polite">
               {showOrig && (
                 <p className="orig" dir="auto">
                   {latestCaption
@@ -965,6 +978,8 @@ export default function MeetingRoom() {
                 type="button"
                 className="caret hide-m"
                 aria-label="Audio options"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen === 'mic'}
                 onClick={() => {
                   loadAudioDevices();
                   setMenuOpen((m) => (m === 'mic' ? null : 'mic'));
@@ -996,6 +1011,8 @@ export default function MeetingRoom() {
                 type="button"
                 className="caret"
                 aria-label="Share options"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen === 'shr'}
                 onClick={() => setMenuOpen((m) => (m === 'shr' ? null : 'shr'))}
               >
                 {ICONS.caret}
@@ -1006,6 +1023,8 @@ export default function MeetingRoom() {
               type="button"
               className="btn"
               aria-label="More options"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen === 'more'}
               onClick={() => setMenuOpen((m) => (m === 'more' ? null : 'more'))}
             >
               <b style={{ fontSize: 20, letterSpacing: 1 }}>···</b>

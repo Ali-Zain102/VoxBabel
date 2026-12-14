@@ -81,6 +81,7 @@ class ConnectedPeer:
     peer_id: str
     username: str
     target_language: str
+    voice_gender: str = "female"  # female | male
     role: str = "member"  # host | cohost | member
     mic: bool = True
     cam: bool = False
@@ -102,6 +103,7 @@ class ConnectedPeer:
             "peer_id": self.peer_id,
             "username": self.username,
             "language": self.target_language,
+            "voice_gender": self.voice_gender,
             "role": self.role,
             "mic": self.mic,
             "cam": self.cam,
@@ -437,7 +439,8 @@ class SessionManager:
 
         for peer_id, peer in list(room.peers.items()):
             target_lang = peer.target_language or "en"
-            tts_b64 = tts_audio.get(target_lang, "")
+            gender = peer.voice_gender or "female"
+            tts_b64 = tts_audio.get(f"{target_lang}:{gender}") or tts_audio.get(target_lang, "")
             if not tts_b64:
                 continue
 

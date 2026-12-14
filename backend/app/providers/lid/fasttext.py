@@ -18,43 +18,44 @@ class FastTextLID(BaseLIDProvider):
     def __init__(self) -> None:
         self._initialized = False
 
-    async def detect(self, text: str) -> str:
+    async def detect(self, text: str, whisper_lang: str | None = None) -> str:
         """Detect language of text, return ISO 639-1 code.
 
-        Handles Urdu, Arabic, Chinese, Spanish, English.
+        Prefers Unicode script & Whisper audio detection over short-text fastText
+        so Urdu/Roman-Urdu is not misclassified as Spanish.
         """
         cleaned = text.strip()
         if not cleaned:
-            return "en"
+            return whisper_lang or "en"
 
-        # 1. First check via fast-langdetect if available
+        # 1. Trust explicit Unicode scripts immediately
+        if re.search(r"[\u0600-\u06FF]", cleaned):
+            if re.search(r"[ٹڈڑںےہ]", cleaned) or whisper_lang == "ur":
+                return "ur"
+            return "ar"
+
+        if re.search(r"[\u4e00-\u9fff]", cleaned):
+            return "zh"
+
+        # 2. Trust Whisper's audio-based language detection when available
+        if whisper_lang and whisper_lang.lower() in {"ur", "en", "zh", "ar", "es", "ko", "ja"}:
+            return whisper_lang.lower()
+
+        # 3. fast-langdetect restricted so short Latin text doesn't falsely trigger Spanish
         try:
             from fast_langdetect import detect
 
             result = detect(cleaned)
             if result and isinstance(result, dict) and "lang" in result:
                 lang = result["lang"].lower()
-                # Normalize language code to 2-letter ISO
-                if lang in {"ur", "en", "zh", "ar", "es"}:
+                if lang in {"ur", "en", "zh", "ar"}:
                     return lang
+                if lang == "es" and re.search(r"[áéíóúüñ¿¡]", cleaned, re.IGNORECASE):
+                    return "es"
         except Exception as lid_err:
             logger.debug("fast-langdetect check failed: %s", lid_err)
 
-        # 2. Heuristic Unicode script detection fallback
-        # Arabic / Urdu script range: U+0600–U+06FF
-        if re.search(r"[\u0600-\u06FF]", cleaned):
-            # Characteristic Urdu letters: ے, ٹ, ڈ, ڑ, ں, ہ
-            if re.search(r"[ٹڈڑںےہ]", cleaned):
-                return "ur"
-            return "ar"
-
-        # CJK unified ideographs (Chinese)
-        if re.search(r"[\u4e00-\u9fff]", cleaned):
-            return "zh"
-
-        # Spanish accents / inverted punctuation: á, é, í, ó, ú, ñ, ¿, ¡
         if re.search(r"[áéíóúüñ¿¡]", cleaned, re.IGNORECASE):
             return "es"
 
-        # Default standard Latin to English
         return "en"

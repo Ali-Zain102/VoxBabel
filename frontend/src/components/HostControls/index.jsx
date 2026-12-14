@@ -540,18 +540,24 @@ export default function HostControls() {
                 </button>
               </div>
               <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
-                <input
-                  className="fld"
-                  placeholder="Meeting title"
-                  value={s.title || ''}
-                  onChange={(e) => updateSetting({ title: e.target.value })}
-                />
-                <textarea
-                  className="fld"
-                  placeholder="Meeting agenda"
-                  value={s.agenda || ''}
-                  onChange={(e) => updateSetting({ agenda: e.target.value })}
-                />
+                <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+                  <span className="dim">Meeting title</span>
+                  <input
+                    className="fld"
+                    placeholder="Meeting title"
+                    value={s.title || ''}
+                    onChange={(e) => updateSetting({ title: e.target.value })}
+                  />
+                </label>
+                <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+                  <span className="dim">Meeting agenda</span>
+                  <textarea
+                    className="fld"
+                    placeholder="Meeting agenda"
+                    value={s.agenda || ''}
+                    onChange={(e) => updateSetting({ agenda: e.target.value })}
+                  />
+                </label>
               </div>
             </section>
 

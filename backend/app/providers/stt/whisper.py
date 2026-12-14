@@ -121,30 +121,21 @@ class WhisperSTT(BaseSTTProvider):
                 if not self._is_loaded:
                     await asyncio.to_thread(self._load_model)
 
-    async def transcribe(
+    async def transcribe_with_lang(
         self,
         audio: bytes,
         language: str | None = None,
         initial_prompt: str | None = None,
-    ) -> str:
-        """Convert audio bytes to text transcript.
-
-        Args:
-            audio: Raw PCM, WAV or WebM bytes.
-            language: Optional ISO 639-1 language hint (skips per-chunk detection).
-            initial_prompt: Optional glossary / context prompt for domain terms.
-
-        Returns:
-            Extracted text transcript (empty string if junk/silence).
-        """
+    ) -> tuple[str, str | None]:
+        """Convert audio bytes to (text, detected_iso_language)."""
         if not audio or len(audio) < 100:
-            return ""
+            return "", None
 
         await self.preload()
 
         if self._model is not None:
             try:
-                def _do_transcribe() -> str:
+                def _do_transcribe() -> tuple[str, str | None]:
                     audio_stream = _wrap_container(audio)
                     kwargs: dict[str, Any] = {
                         "beam_size": 1,
@@ -161,7 +152,7 @@ class WhisperSTT(BaseSTTProvider):
                         kwargs["language"] = language
                     if initial_prompt:
                         kwargs["initial_prompt"] = initial_prompt
-                    segments, _ = self._model.transcribe(audio_stream, **kwargs)
+                    segments, info = self._model.transcribe(audio_stream, **kwargs)
                     parts = []
                     for seg in segments:
                         if getattr(seg, "no_speech_prob", 0.0) > 0.72:
@@ -169,12 +160,26 @@ class WhisperSTT(BaseSTTProvider):
                         if seg.text and not _is_junk_transcript(seg.text):
                             parts.append(seg.text.strip())
                     joined = " ".join(parts).strip()
-                    return "" if _is_junk_transcript(joined) else joined
+                    if _is_junk_transcript(joined):
+                        return "", None
+                    detected = getattr(info, "language", None)
+                    return joined, (detected.lower() if isinstance(detected, str) else None)
 
-                text = await asyncio.to_thread(_do_transcribe)
-                return text
+                return await asyncio.to_thread(_do_transcribe)
             except Exception as exc:
                 logger.debug("Whisper transcription error: %s", exc)
-                return ""
+                return "", None
 
-        return ""
+        return "", None
+
+    async def transcribe(
+        self,
+        audio: bytes,
+        language: str | None = None,
+        initial_prompt: str | None = None,
+    ) -> str:
+        """Convert audio bytes to text transcript."""
+        text, _ = await self.transcribe_with_lang(
+            audio, language=language, initial_prompt=initial_prompt
+        )
+        return text

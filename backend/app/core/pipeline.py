@@ -47,7 +47,12 @@ async def run_pipeline(
 
     # Stage 1: Speech-to-Text (STT)
     prompt = ", ".join(glossary[:30]) if glossary else None
-    if prompt and hasattr(stt_provider, "transcribe") and "initial_prompt" in stt_provider.transcribe.__code__.co_varnames:
+    whisper_lang: str | None = None
+    if hasattr(stt_provider, "transcribe_with_lang"):
+        transcript, whisper_lang = await stt_provider.transcribe_with_lang(
+            audio_chunk, language=source_lang, initial_prompt=prompt
+        )
+    elif prompt and hasattr(stt_provider, "transcribe") and "initial_prompt" in stt_provider.transcribe.__code__.co_varnames:
         transcript = await stt_provider.transcribe(audio_chunk, language=source_lang, initial_prompt=prompt)
     else:
         transcript = await stt_provider.transcribe(audio_chunk, language=source_lang)
@@ -68,9 +73,12 @@ async def run_pipeline(
         }
 
     # Stage 2: Language Identification (LID)
-    detected_lang = source_lang
+    detected_lang = source_lang if (source_lang and source_lang != "auto") else None
     if not detected_lang:
-        detected_lang = await lid_provider.detect(transcript)
+        if hasattr(lid_provider, "detect") and "whisper_lang" in lid_provider.detect.__code__.co_varnames:
+            detected_lang = await lid_provider.detect(transcript, whisper_lang=whisper_lang)
+        else:
+            detected_lang = await lid_provider.detect(transcript)
     timings.mark_lid()
 
     # Stage 3: Machine Translation (MT) in Parallel

@@ -46,13 +46,27 @@ def _generate_fallback_audio(text: str, sample_rate: int = 16000) -> bytes:
     return buf.getvalue()
 
 
-EDGE_VOICE_MAP: dict[str, str] = {
+EDGE_VOICE_MAP_FEMALE: dict[str, str] = {
     "en": "en-US-AriaNeural",
     "ur": "ur-PK-UzmaNeural",
     "zh": "zh-CN-XiaoxiaoNeural",
     "ar": "ar-SA-ZariyahNeural",
     "es": "es-ES-ElviraNeural",
+    "ko": "ko-KR-SunHiNeural",
+    "ja": "ja-JP-NanamiNeural",
 }
+
+EDGE_VOICE_MAP_MALE: dict[str, str] = {
+    "en": "en-US-GuyNeural",
+    "ur": "ur-PK-AsadNeural",
+    "zh": "zh-CN-YunxiNeural",
+    "ar": "ar-SA-HamedNeural",
+    "es": "es-ES-AlvaroNeural",
+    "ko": "ko-KR-InJoonNeural",
+    "ja": "ja-JP-KeitaNeural",
+}
+
+EDGE_VOICE_MAP = EDGE_VOICE_MAP_FEMALE
 
 
 class PiperTTS(BaseTTSProvider):
@@ -73,11 +87,14 @@ class PiperTTS(BaseTTSProvider):
                 logger.debug("piper-tts not installed; using edge-tts / WAV fallback.")
         return self._piper_available
 
-    async def _synthesize_edge_tts(self, text: str, lang: str) -> bytes:
+    async def _synthesize_edge_tts(self, text: str, lang: str, gender: str = "female") -> bytes:
         """Synthesize natural spoken MP3 audio via edge-tts."""
         import edge_tts
 
-        voice = EDGE_VOICE_MAP.get(lang.lower(), "en-US-AriaNeural")
+        voice_map = EDGE_VOICE_MAP_MALE if gender == "male" else EDGE_VOICE_MAP_FEMALE
+        voice = voice_map.get(
+            lang.lower(), "en-US-GuyNeural" if gender == "male" else "en-US-AriaNeural"
+        )
         comm = edge_tts.Communicate(text, voice)
         chunks: list[bytes] = []
         async for msg in comm.stream():
@@ -85,22 +102,22 @@ class PiperTTS(BaseTTSProvider):
                 chunks.append(msg["data"])
         return b"".join(chunks)
 
-    async def synthesize(self, text: str, lang: str = "en") -> bytes:
+    async def synthesize(self, text: str, lang: str = "en", gender: str = "female") -> bytes:
         """Convert text into synthesized audio bytes (WAV or MP3)."""
         if not text.strip():
             return b""
 
         if self._check_piper():
             try:
-                # If piper is available in environment
                 loop = asyncio.get_running_loop()
-                # Run CPU-bound synthesis in executor
                 return await loop.run_in_executor(None, self._run_piper_synthesis, text, lang)
             except Exception as exc:
                 logger.warning("Piper synthesis error: %s; using fallback", exc)
 
         try:
-            audio = await asyncio.wait_for(self._synthesize_edge_tts(text, lang), timeout=4.0)
+            audio = await asyncio.wait_for(
+                self._synthesize_edge_tts(text, lang, gender=gender), timeout=4.0
+            )
             if audio:
                 return audio
         except Exception as exc:

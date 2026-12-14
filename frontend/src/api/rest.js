@@ -113,3 +113,7 @@ export async function exportPollResults(roomCode, hostToken) {
     headers: { 'X-Host-Token': hostToken },
   });
 }
+
+export async function getIceServers() {
+  return request('/meetings/ice-servers');
+}
