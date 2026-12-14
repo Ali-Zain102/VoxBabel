@@ -113,3 +113,69 @@ async def test_tts_synthesis_and_fallbacks(monkeypatch):
     assert "tts_audio" in res
     assert isinstance(res["tts_audio"], dict)
     assert "tts_ms" in res["timings"]
+
+
+@pytest.mark.asyncio
+async def test_groq_stt_silence_skip_and_rate_limit_cooldown(monkeypatch):
+    """Verify GroqSTT skips raw PCM silence, filters junk, and cools down on 429."""
+    from app.providers.stt.groq import GroqSTT
+
+    stt = GroqSTT()
+    stt.api_key = "test-groq-key"
+
+    calls: list[dict] = []
+
+    class FakeResp:
+        def __init__(self, status_code: int, body: dict, headers: dict | None = None):
+            self.status_code = status_code
+            self._body = body
+            self.headers = headers or {}
+            self.text = ""
+
+        def json(self):
+            return self._body
+
+    class FakeClient:
+        is_closed = False
+
+        async def post(self, url, headers=None, files=None, data=None):
+            calls.append(data or {})
+            if len(calls) == 1:
+                return FakeResp(200, {"text": "Thank you."})  # junk hallucination
+            if len(calls) == 2:
+                return FakeResp(200, {"text": "Hello team"})
+            return FakeResp(429, {}, {"retry-after": "30"})
+
+    fallback_calls: list[tuple[str | None, str | None]] = []
+
+    class FakeFallback:
+        async def transcribe(self, audio, language=None, initial_prompt=None):
+            fallback_calls.append((language, initial_prompt))
+            return "fallback transcript"
+
+    monkeypatch.setattr(stt, "_get_client", lambda: FakeClient())
+    monkeypatch.setattr(stt, "_get_fallback", lambda: FakeFallback())
+
+    # 1) Raw PCM silence never hits Groq
+    silence = b"\x00\x00" * 1000
+    assert await stt.transcribe(silence, language="en") == ""
+    assert len(calls) == 0
+
+    # 2) Junk hallucination is filtered out
+    speech = b"\x00\x20" * 1000
+    assert await stt.transcribe(speech, language="auto", initial_prompt="VoxBabel") == ""
+    assert len(calls) == 1
+    assert "language" not in calls[0]
+    assert calls[0]["prompt"] == "VoxBabel"
+
+    # 3) Valid transcript passes through
+    assert await stt.transcribe(speech, language="en") == "Hello team"
+    assert len(calls) == 2
+
+    # 4) 429 triggers cooldown and falls back; next chunk skips Groq HTTP call
+    assert await stt.transcribe(speech, language="en") == "fallback transcript"
+    assert await stt.transcribe(speech, language="auto", initial_prompt="VoxBabel") == (
+        "fallback transcript"
+    )
+    assert len(calls) == 3
+    assert fallback_calls == [("en", None), (None, "VoxBabel")]

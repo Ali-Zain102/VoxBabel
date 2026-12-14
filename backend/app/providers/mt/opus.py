@@ -61,6 +61,11 @@ class OpusMT(BaseMTProvider):
         self._http_client: httpx.AsyncClient | None = None
         self._cache: dict[tuple[str, str, str], str] = {}
 
+    def _cache_set(self, key: tuple[str, str, str], value: str) -> None:
+        if len(self._cache) >= 512:
+            self._cache.clear()
+        self._cache[key] = value
+
     def _get_http_client(self) -> httpx.AsyncClient:
         if self._http_client is None or self._http_client.is_closed:
             self._http_client = httpx.AsyncClient(timeout=4.0)
@@ -105,6 +110,7 @@ class OpusMT(BaseMTProvider):
             inputs = tokenizer([cleaned], return_tensors="pt", padding=True)
             outputs = model.generate(**inputs)
             translated = tokenizer.decode(outputs[0], skip_special_tokens=True)
+            self._cache_set(cache_key, translated)
             return translated
         except Exception as exc:
             logger.debug("OPUS-MT local model skipped: %s", exc)
@@ -120,9 +126,7 @@ class OpusMT(BaseMTProvider):
                 translated_text = data.get("responseData", {}).get("translatedText")
                 if translated_text and not translated_text.startswith("MYMEMORY WARNING"):
                     result = html.unescape(translated_text).strip()
-                    if len(self._cache) >= 512:
-                        self._cache.clear()
-                    self._cache[cache_key] = result
+                    self._cache_set(cache_key, result)
                     return result
         except Exception as net_exc:
             logger.debug("Online translation fallback failed: %s", net_exc)
