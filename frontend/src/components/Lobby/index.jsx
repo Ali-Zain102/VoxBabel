@@ -5,14 +5,10 @@ import { createMeeting, joinMeeting } from '../../api/rest';
 import { useMeetingStore } from '../../stores/meetingStore';
 import OrbiMascot from '../OrbiMascot/index.jsx';
 
+// Testing lock: English + Urdu only.
 const LANGUAGES = [
   { code: 'en', label: 'English' },
   { code: 'ur', label: 'Urdu (اردو)' },
-  { code: 'zh', label: 'Chinese (中文)' },
-  { code: 'ar', label: 'Arabic (العربية)' },
-  { code: 'es', label: 'Spanish (Español)' },
-  { code: 'ko', label: 'Korean (한국어)' },
-  { code: 'ja', label: 'Japanese (日本語)' },
 ];
 
 function gen9Code() {

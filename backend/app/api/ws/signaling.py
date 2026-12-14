@@ -598,6 +598,8 @@ async def websocket_signaling(
 ) -> None:
     """WebRTC signaling, presence, and live meeting sync channel."""
     clean_code = room_code.strip().upper()
+    if language not in ("en", "ur"):  # testing lock: English + Urdu only
+        language = "en"
     await websocket.accept()
 
     room = session_manager.get_or_create_room(clean_code)
@@ -685,7 +687,8 @@ async def websocket_signaling(
 
             elif msg_type == WSMessageType.LANGUAGE_UPDATE.value:
                 new_lang = data.get("target_lang", "en")
-                session_manager.update_language(clean_code, peer_id, new_lang)
+                if new_lang in ("en", "ur"):  # testing lock: English + Urdu only
+                    session_manager.update_language(clean_code, peer_id, new_lang)
                 if "voice_gender" in data and data["voice_gender"] in ("male", "female"):
                     peer.voice_gender = data["voice_gender"]
 
