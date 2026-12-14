@@ -593,6 +593,7 @@ async def websocket_signaling(
     peer_id: str = Query(...),
     username: str = Query("Participant"),
     language: str = Query("en"),
+    voice_gender: str = Query("female"),
     host_token: str | None = Query(default=None),
 ) -> None:
     """WebRTC signaling, presence, and live meeting sync channel."""
@@ -625,6 +626,8 @@ async def websocket_signaling(
         signaling_ws=websocket,
         role=role,
     )
+    if voice_gender in ("male", "female"):
+        peer.voice_gender = voice_gender
 
     # Inform newly joined peer of existing peers (WebRTC compatibility)
     existing_peers = [

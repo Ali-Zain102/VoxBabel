@@ -46,6 +46,7 @@ export function usePeerConnection({
   peerId,
   username,
   language,
+  voiceGender = 'female',
   hostToken = null,
   initialMic = true,
   initialCam = false,
@@ -78,6 +79,7 @@ export function usePeerConnection({
   const initialMicRef = useRef(initialMic);
   const initialCamRef = useRef(initialCam);
   const initialLangRef = useRef(language);
+  const initialVoiceGenderRef = useRef(voiceGender);
 
   useEffect(() => {
     onCaptionRef.current = onCaptionReceived;
@@ -228,7 +230,7 @@ export function usePeerConnection({
 
     async function initMediaAndSignaling() {
       try {
-        const iceData = await getIceServers();
+        const iceData = await getIceServers(roomCode);
         if (iceData?.iceServers?.length) {
           iceConfigRef.current = { iceCandidatePoolSize: 4, iceServers: iceData.iceServers };
         }
@@ -330,6 +332,7 @@ export function usePeerConnection({
         peerId,
         username,
         language: initialLangRef.current,
+        voiceGender: initialVoiceGenderRef.current,
         hostToken,
         onStatusChange: (status) => {
           if (isMounted) setConnectionStatus(status);

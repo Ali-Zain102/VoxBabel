@@ -46,8 +46,23 @@ def _normalize_code(raw: str) -> str:
 
 
 @router.get("/ice-servers")
-async def get_ice_servers() -> dict:
-    """Return WebRTC STUN/TURN ICE server configuration from backend."""
+async def get_ice_servers(
+    room_code: str = Query(...),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Return WebRTC STUN/TURN ICE servers for an existing meeting room.
+
+    TURN credentials are issued only for a real room code, so they cannot
+    be harvested from a public endpoint and drain the relay quota.
+    """
+    clean_code = _normalize_code(room_code)
+    if session_manager.get_room(clean_code) is None:
+        meeting = await db.scalar(select(Meeting).where(Meeting.room_code == clean_code))
+        if meeting is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Meeting room not found.",
+            )
     servers: list[dict] = [
         {"urls": "stun:stun.l.google.com:19302"},
         {"urls": "stun:stun1.l.google.com:19302"},

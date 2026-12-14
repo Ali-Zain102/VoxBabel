@@ -15,6 +15,7 @@ export function createSignalingSocket({
   peerId,
   username,
   language,
+  voiceGender = 'female',
   hostToken = null,
   onMessage,
   onError,
@@ -34,6 +35,7 @@ export function createSignalingSocket({
       username,
       language,
     });
+    params.set('voice_gender', voiceGender === 'male' ? 'male' : 'female');
     if (hostToken) {
       params.set('host_token', hostToken);
     }

@@ -114,6 +114,6 @@ export async function exportPollResults(roomCode, hostToken) {
   });
 }
 
-export async function getIceServers() {
-  return request('/meetings/ice-servers');
+export async function getIceServers(roomCode) {
+  return request(`/meetings/ice-servers?room_code=${encodeURIComponent(roomCode.trim().toUpperCase())}`);
 }
