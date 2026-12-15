@@ -35,7 +35,7 @@ class GroqSTT(BaseSTTProvider):
     """Groq Cloud Whisper STT provider with VAD pre-filter, cooldown, and Whisper fallback."""
 
     def __init__(self) -> None:
-        self.api_key = settings.GROQ_API_KEY
+        self.api_keys = settings.groq_api_keys
         self.model = settings.GROQ_STT_MODEL
         self._client: httpx.AsyncClient | None = None
         self._fallback: WhisperSTT | None = None
@@ -70,7 +70,9 @@ class GroqSTT(BaseSTTProvider):
         if clean_lang == "auto":
             clean_lang = None
 
-        if not self.api_key or time.monotonic() < self._cooldown_until:
+        if not self.api_keys or time.monotonic() < self._cooldown_until:
+            if not self.api_keys:
+                logger.debug("GROQ_API_KEY not set; falling back to local WhisperSTT.")
             return await self._get_fallback().transcribe(
                 audio, language=clean_lang, initial_prompt=initial_prompt
             )
@@ -87,31 +89,43 @@ class GroqSTT(BaseSTTProvider):
         if initial_prompt:
             data["prompt"] = initial_prompt
 
-        try:
-            client = self._get_client()
-            resp = await client.post(
-                "https://api.groq.com/openai/v1/audio/transcriptions",
-                headers={"Authorization": f"Bearer {self.api_key}"},
-                files={"file": (f"audio.{ext}", audio, mime)},
-                data=data,
-            )
-            if resp.status_code == 200:
-                text = resp.json().get("text", "").strip()
-                return "" if _is_junk_transcript(text) else text
-            if resp.status_code == 429:
-                wait = _parse_retry_after(resp.headers.get("retry-after"), default=60.0)
-                self._cooldown_until = time.monotonic() + wait
-                logger.warning("Groq STT rate-limited (429); using local Whisper for %.0fs.", wait)
-            elif resp.status_code in (401, 402, 403):
-                self._cooldown_until = time.monotonic() + 300.0
-                logger.warning(
-                    "Groq STT auth/quota error (%s); using local Whisper for 300s.",
-                    resp.status_code,
+        client = self._get_client()
+        cooldown_waits: list[float] = []
+        for i, key in enumerate(self.api_keys, 1):
+            try:
+                resp = await client.post(
+                    "https://api.groq.com/openai/v1/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {key}"},
+                    files={"file": (f"audio.{ext}", audio, mime)},
+                    data=data,
                 )
-            else:
-                logger.warning("Groq STT error %s: %s", resp.status_code, resp.text[:200])
-        except Exception as exc:
-            logger.warning("Groq STT request failed (%s); using local Whisper.", exc)
+                if resp.status_code == 200:
+                    text = resp.json().get("text", "").strip()
+                    return "" if _is_junk_transcript(text) else text
+                if resp.status_code == 429:
+                    wait = _parse_retry_after(resp.headers.get("retry-after"), default=60.0)
+                    cooldown_waits.append(wait)
+                    logger.warning("Groq STT key %s rate-limited (429), trying next key", i)
+                elif resp.status_code in (401, 402, 403):
+                    cooldown_waits.append(300.0)
+                    logger.warning(
+                        "Groq STT key %s auth/quota error (%s), trying next key",
+                        i,
+                        resp.status_code,
+                    )
+                else:
+                    logger.warning(
+                        "Groq STT key %s error %s: %s", i, resp.status_code, resp.text[:200]
+                    )
+            except Exception as exc:
+                logger.warning("Groq STT key %s failed (%s), trying next key", i, exc)
+
+        if len(cooldown_waits) == len(self.api_keys):
+            wait = min(cooldown_waits)
+            self._cooldown_until = time.monotonic() + wait
+            logger.warning("All Groq keys exhausted; using local Whisper for %.0fs.", wait)
+        else:
+            logger.warning("All Groq keys failed; using local Whisper.")
 
         return await self._get_fallback().transcribe(
             audio, language=clean_lang, initial_prompt=initial_prompt

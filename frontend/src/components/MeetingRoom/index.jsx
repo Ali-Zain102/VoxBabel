@@ -169,7 +169,16 @@ export default function MeetingRoom() {
   }, [panel]);
   const [handRaised, setHandRaised] = useState(false);
   const [showRx, setShowRx] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(null); // null | mic | shr | more
+  const [menuOpen, setMenuOpen] = useState(null);
+  const [showQr, setShowQr] = useState(false); // null | mic | shr | more
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (!e.target.closest('.menu, .dock')) setMenuOpen(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [menuOpen]);
   const [flyingRx, setFlyingRx] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [seenOtherChat, setSeenOtherChat] = useState(null);
@@ -688,10 +697,36 @@ export default function MeetingRoom() {
                 title={`Connection: ${connectionStatus}, Network: ${networkQuality}`}
               />
               <b>{roomSettings?.title || 'VoxBabel'}</b>
-              <span className="dim hide-s">· {roomId}</span>
               <span className="dim">{clockStr}</span>
               {isPrivileged && <span className="hostchip">{role === 'host' ? 'Host' : 'Co-host'}</span>}
             </div>
+            <button
+              type="button"
+              className="glass pill"
+              aria-label="Show QR code to join"
+              onClick={() => setShowQr((v) => !v)}
+              style={{ cursor: 'pointer', color: 'inherit' }}
+            >
+              ▦ QR
+            </button>
+            {showQr && (
+              <div
+                className="glass"
+                style={{ position: 'absolute', top: 64, left: 16, zIndex: 60, padding: 14, borderRadius: 16, textAlign: 'center' }}
+              >
+                <img
+                  alt={`QR code to join meeting ${roomId}`}
+                  width={200}
+                  height={200}
+                  style={{ borderRadius: 12, background: '#fff', padding: 8, display: 'block' }}
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(`${window.location.origin}/?code=${roomId}`)}`}
+                />
+                <div style={{ fontSize: 13, marginTop: 8 }}>Scan to join · {roomId}</div>
+                <button type="button" className="x" aria-label="Close QR code" onClick={() => setShowQr(false)}>
+                  ✕
+                </button>
+              </div>
+            )}
 
             {recording?.status === 'on' && (
               <div className="glass pill badge">
@@ -854,6 +889,20 @@ export default function MeetingRoom() {
                       onClick={() => setSelectedScreenIdx((i) => (i + 1) % activeScreens.length)}
                     >
                       ›
+                    </button>
+                    <button
+                      type="button"
+                      className="chip"
+                      aria-label="Full screen shared screen"
+                      style={{ minHeight: 40, padding: '8px 14px' }}
+                      onClick={(e) => {
+                        const win = e.currentTarget.closest('.win');
+                        const video = win?.querySelector('video');
+                        if (win?.requestFullscreen) win.requestFullscreen().catch(() => {});
+                        else if (video?.webkitEnterFullscreen) video.webkitEnterFullscreen();
+                      }}
+                    >
+                      ⛶ Full screen
                     </button>
                   </div>
                 </div>
@@ -1295,7 +1344,7 @@ export default function MeetingRoom() {
                 className="bb"
                 onClick={() => {
                   setMenuOpen(null);
-                  navigate(`/host/${roomId}`);
+                  window.open(`/host/${roomId}`, '_blank');
                 }}
               >
                 <i>🛡️</i>

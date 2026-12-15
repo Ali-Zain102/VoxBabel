@@ -41,6 +41,9 @@ const ICE_SERVERS = {
   ],
 };
 
+const candType = (c) => (c?.candidate?.match(/ typ (\w+)/)?.[1] || 'unknown');
+const candProto = (c) => (c?.candidate?.split(' ')[2] || 'unknown').toLowerCase();
+
 export function usePeerConnection({
   roomCode,
   peerId,
@@ -130,6 +133,10 @@ export function usePeerConnection({
     }
 
     pc.ontrack = (event) => {
+      console.log('[ICE] track', targetUsername || targetPeerId, event.track.kind, 'muted=' + event.track.muted);
+      event.track.onmute = () => console.log('[ICE] track muted', event.track.kind);
+      event.track.onunmute = () => console.log('[ICE] track unmuted', event.track.kind);
+      event.track.onended = () => console.log('[ICE] track ended', event.track.kind);
       const [incomingStream] = event.streams;
       if (!incomingStream) return;
 
@@ -175,22 +182,28 @@ export function usePeerConnection({
     };
 
     pc.onicecandidate = (event) => {
-      if (event.candidate && signalingRef.current) {
+      if (!event.candidate) {
+        console.log('[ICE] local gathering complete', targetUsername || targetPeerId);
+        return;
+      }
+      console.log('[ICE] local candidate', candType(event.candidate), candProto(event.candidate));
+      if (signalingRef.current) {
         sendIceCandidate(signalingRef.current, targetPeerId, event.candidate);
       }
     };
 
     pc.onicecandidateerror = (event) => {
-      if (event.errorCode && event.errorCode !== 701) {
-        console.warn('ICE candidate error:', event.errorCode, event.errorText, event.url);
+      if (event.errorCode) {
+        console.warn('[ICE] candidate error', event.errorCode, event.url);
         if (event.errorCode === 401 || event.errorCode === 403) {
-          setMediaError(`TURN auth failed (${event.errorCode}): check VITE_TURN_USERNAME / VITE_TURN_CREDENTIAL.`);
+          setMediaError(`TURN auth failed (${event.errorCode}): check backend TURN settings.`);
         }
       }
     };
 
     pc.oniceconnectionstatechange = () => {
       const st = pc.iceConnectionState;
+      console.log('[ICE] iceState', targetUsername || targetPeerId, st);
       setRemotePeers((prev) =>
         prev[targetPeerId]
           ? { ...prev, [targetPeerId]: { ...prev[targetPeerId], iceState: st } }
@@ -209,6 +222,18 @@ export function usePeerConnection({
     };
 
     pc.onconnectionstatechange = () => {
+      console.log('[ICE] connectionState', targetUsername || targetPeerId, pc.connectionState);
+      if (pc.connectionState === 'failed' && (pc._iceRestarts || 0) < 2) {
+        pc._iceRestarts = (pc._iceRestarts || 0) + 1;
+        console.log('[ICE] restarting ICE attempt', pc._iceRestarts);
+        try {
+          pc.restartIce();
+          renegotiatePeer(targetPeerId, pc);
+        } catch (err) {
+          console.warn('[ICE] restartIce failed', err?.message);
+        }
+        return;
+      }
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
         pc.close();
         peerConnectionsRef.current.delete(targetPeerId);
@@ -228,7 +253,7 @@ export function usePeerConnection({
     };
 
     return pc;
-  }, []);
+  }, [renegotiatePeer]);
 
   useEffect(() => {
     let isMounted = true;
@@ -242,9 +267,13 @@ export function usePeerConnection({
         const iceData = await getIceServers(roomCode);
         if (iceData?.iceServers?.length) {
           iceConfigRef.current = { iceCandidatePoolSize: 4, iceServers: iceData.iceServers };
+          const hasTurn = iceData.iceServers.some((s) => JSON.stringify(s.urls).includes('turn'));
+          console.log('[ICE] config source=backend servers=' + iceData.iceServers.length + ' hasTurn=' + hasTurn);
+        } else {
+          console.warn('[ICE] config source=fallback (empty backend response)');
         }
-      } catch {
-        // Use fallback ICE_SERVERS
+      } catch (err) {
+        console.warn('[ICE] config source=fallback fetch failed:', err?.message || err);
       }
 
       let stream = null;
@@ -390,7 +419,7 @@ export function usePeerConnection({
               const queued = pendingIceRef.current.get(msg.from_peer_id) || [];
               pendingIceRef.current.delete(msg.from_peer_id);
               for (const cand of queued) {
-                await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+                await pc.addIceCandidate(new RTCIceCandidate(cand)).catch((e) => console.warn('[ICE] queued candidate add failed', candType(cand), e?.message));
               }
               const answer = await pc.createAnswer();
               await pc.setLocalDescription(answer);
@@ -406,7 +435,7 @@ export function usePeerConnection({
                 const queued = pendingIceRef.current.get(msg.from_peer_id) || [];
                 pendingIceRef.current.delete(msg.from_peer_id);
                 for (const cand of queued) {
-                  await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+                  await pc.addIceCandidate(new RTCIceCandidate(cand)).catch((e) => console.warn('[ICE] queued candidate add failed', candType(cand), e?.message));
                 }
               } catch (err) {
                 console.error('Failed setting remote description:', err);
@@ -415,6 +444,7 @@ export function usePeerConnection({
           } else if (msg.type === 'ice_candidate') {
             const pc = pcs.get(msg.from_peer_id);
             if (pc && msg.payload) {
+              console.log('[ICE] remote candidate', candType(msg.payload), candProto(msg.payload), pc.remoteDescription ? 'added' : 'queued');
               if (!pc.remoteDescription) {
                 const list = pendingIceRef.current.get(msg.from_peer_id) || [];
                 list.push(msg.payload);
@@ -521,7 +551,15 @@ export function usePeerConnection({
         if (!firstPc) return;
         try {
           const stats = await firstPc.getStats();
+          const byId = {};
+          stats.forEach((r) => { byId[r.id] = r; });
           stats.forEach((report) => {
+            if (report.type === 'candidate-pair' && (report.nominated || report.selected)) {
+              console.log('[ICE] selected pair', byId[report.localCandidateId]?.candidateType, '->', byId[report.remoteCandidateId]?.candidateType, 'bytesReceived=' + report.bytesReceived);
+            }
+            if (report.type === 'inbound-rtp') {
+              console.log('[ICE] inbound', report.kind, 'bytesReceived=' + report.bytesReceived);
+            }
             if (report.type === 'candidate-pair' && report.state === 'succeeded' && typeof report.currentRoundTripTime === 'number') {
               const rttMs = report.currentRoundTripTime * 1000;
               setNetworkQuality(rttMs < 150 ? 'good' : rttMs < 350 ? 'fair' : 'poor');

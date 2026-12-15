@@ -34,8 +34,14 @@ class Settings(BaseSettings):
     STT_PROVIDER: str = "whisper"  # "whisper" | "groq" | "google"
     WHISPER_MODEL_SIZE: str = "base"  # "tiny" (fastest) | "base" (balanced) | "small"
     GROQ_API_KEY: str = ""
+    GROQ_API_KEY_2: str = ""
+    GROQ_API_KEY_3: str = ""
     GROQ_STT_MODEL: str = "whisper-large-v3-turbo"
-    MT_PROVIDER: str = "opus"  # "opus" | "google"
+    MT_PROVIDER: str = "gemini"  # "gemini" | "opus" | "google"
+    GEMINI_API_KEY: str = ""
+    GEMINI_API_KEY_2: str = ""
+    GEMINI_API_KEY_3: str = ""
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     TTS_PROVIDER: str = "piper"  # "piper" | "google"
 
     # ── API Keys (only needed if using cloud providers) ──
@@ -46,6 +52,14 @@ class Settings(BaseSettings):
     TURN_URL: str = ""
     TURN_USERNAME: str = ""
     TURN_CREDENTIAL: str = ""
+
+    @property
+    def groq_api_keys(self) -> list[str]:
+        return [k for k in (self.GROQ_API_KEY, self.GROQ_API_KEY_2, self.GROQ_API_KEY_3) if k]
+
+    @property
+    def gemini_api_keys(self) -> list[str]:
+        return [k for k in (self.GEMINI_API_KEY, self.GEMINI_API_KEY_2, self.GEMINI_API_KEY_3) if k]
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 

@@ -121,7 +121,7 @@ async def test_groq_stt_silence_skip_and_rate_limit_cooldown(monkeypatch):
     from app.providers.stt.groq import GroqSTT
 
     stt = GroqSTT()
-    stt.api_key = "test-groq-key"
+    stt.api_keys = ["test-groq-key"]
 
     calls: list[dict] = []
 
