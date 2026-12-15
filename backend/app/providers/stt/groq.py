@@ -20,7 +20,7 @@ class GroqSTT(BaseSTTProvider):
     """Groq Cloud Whisper STT provider with local Whisper fallback."""
 
     def __init__(self) -> None:
-        self.api_key = settings.GROQ_API_KEY
+        self.api_keys = settings.groq_api_keys
         self.model = settings.GROQ_STT_MODEL
         self._client: httpx.AsyncClient | None = None
         self._fallback: WhisperSTT | None = None
@@ -40,7 +40,7 @@ class GroqSTT(BaseSTTProvider):
         if not audio or len(audio) < 100:
             return ""
 
-        if not self.api_key:
+        if not self.api_keys:
             logger.debug("GROQ_API_KEY not set; falling back to local WhisperSTT.")
             return await self._get_fallback().transcribe(audio, language=language)
 
@@ -54,18 +54,20 @@ class GroqSTT(BaseSTTProvider):
         if language:
             data["language"] = language
 
-        try:
-            client = self._get_client()
-            resp = await client.post(
-                "https://api.groq.com/openai/v1/audio/transcriptions",
-                headers={"Authorization": f"Bearer {self.api_key}"},
-                files={"file": (f"audio.{ext}", audio, mime)},
-                data=data,
-            )
-            if resp.status_code == 200:
-                return resp.json().get("text", "").strip()
-            logger.warning("Groq STT error %s: %s", resp.status_code, resp.text[:200])
-        except Exception as exc:
-            logger.warning("Groq STT request failed (%s); using local Whisper.", exc)
+        client = self._get_client()
+        for i, key in enumerate(self.api_keys, 1):
+            try:
+                resp = await client.post(
+                    "https://api.groq.com/openai/v1/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {key}"},
+                    files={"file": (f"audio.{ext}", audio, mime)},
+                    data=data,
+                )
+                if resp.status_code == 200:
+                    return resp.json().get("text", "").strip()
+                logger.warning("Groq STT key %s error %s, trying next key", i, resp.status_code)
+            except Exception as exc:
+                logger.warning("Groq STT key %s failed (%s), trying next key", i, exc)
+        logger.warning("All Groq keys failed; using local Whisper.")
 
         return await self._get_fallback().transcribe(audio, language=language)

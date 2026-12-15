@@ -11,6 +11,7 @@ from typing import Any
 
 import httpx
 
+from app.config import settings
 from app.providers.base import BaseMTProvider
 
 logger = logging.getLogger(__name__)
@@ -88,6 +89,34 @@ class OpusMT(BaseMTProvider):
             lowered = cleaned.lower().rstrip(".?! ")
             if lowered in SAMPLE_TRANSLATIONS[pair]:
                 return SAMPLE_TRANSLATIONS[pair][lowered]
+
+        # Gemini translation first (key rotation), OPUS-MT fallback below
+        if settings.MT_PROVIDER == "gemini" and settings.gemini_api_keys:
+            names = {"en": "English", "ur": "Urdu"}
+            prompt = (
+                f"Translate this {names.get(pair[0], pair[0])} text to "
+                f"{names.get(pair[1], pair[1])}. Reply with only the translation, "
+                f"natural and correct, no explanation:\n{cleaned}"
+            )
+            client = self._get_http_client()
+            for i, key in enumerate(settings.gemini_api_keys, 1):
+                try:
+                    resp = await client.post(
+                        f"https://generativelanguage.googleapis.com/v1beta/models/{settings.GEMINI_MODEL}:generateContent",
+                        headers={"x-goog-api-key": key},
+                        json={"contents": [{"parts": [{"text": prompt}]}]},
+                    )
+                    if resp.status_code == 200:
+                        parts = resp.json()["candidates"][0]["content"]["parts"]
+                        result = "".join(part.get("text", "") for part in parts).strip()
+                        if result:
+                            if len(self._cache) >= 512:
+                                self._cache.clear()
+                            self._cache[cache_key] = result
+                            return result
+                    logger.warning("Gemini MT key %s error %s, trying next key", i, resp.status_code)
+                except Exception as exc:
+                    logger.warning("Gemini MT key %s failed (%s), trying next key", i, exc)
 
         # Attempt to run OPUS-MT HuggingFace model if installed
         model_name = self._get_model_name(pair[0], pair[1])
