@@ -41,6 +41,7 @@ export default function Lobby() {
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [showQr, setShowQr] = useState(false);
   const [statusMsg, setStatusMsg] = useState({ text: '', ok: false });
 
   // Camera & Mic Test
@@ -299,18 +300,27 @@ export default function Lobby() {
               </div>
               <div className="codebox">
                 <span className="codebox-val">{newCode}</span>
-                <button type="button" className="x" aria-label="Copy code" onClick={handleCopyCode}>
-                  ⧉
+                <button type="button" className="chip" aria-label="Copy code" onClick={handleCopyCode}>
+                  Copy
                 </button>
                 <button
                   type="button"
-                  className="x"
+                  className="chip"
                   aria-label="Generate a new code"
                   onClick={() => setNewCode(gen9Code())}
                 >
-                  ↻
+                  New code
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  aria-label="Show QR code to join"
+                  onClick={() => setShowQr((v) => !v)}
+                >
+                  ▦ QR
                 </button>
               </div>
+              {showQr && (
               <div style={{ textAlign: 'center', marginTop: 10 }}>
                 <img
                   alt={`QR code to join meeting ${newCode}`}
@@ -322,7 +332,11 @@ export default function Lobby() {
                 <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>
                   Scan to join. Meeting starts when you tap Create meeting below.
                 </div>
+                <button type="button" className="chip" onClick={() => setShowQr(false)}>
+                  Close
+                </button>
               </div>
+              )}
               <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
                 <input
                   className="fld"
