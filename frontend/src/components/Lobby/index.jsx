@@ -197,7 +197,10 @@ export default function Lobby() {
         navigate(`/meeting/${cleanedCode}`);
       }
     } catch (err) {
-      const msg = err?.message || 'Failed to enter meeting.';
+      let msg = err?.message || 'Failed to enter meeting.';
+      if (/not found|404/i.test(msg)) {
+        msg = 'This meeting has not started yet. Ask the host to create it, then tap Join again.';
+      }
       if (msg.toLowerCase().includes('passcode')) {
         setShowPasscode(true);
       }
@@ -307,6 +310,18 @@ export default function Lobby() {
                 >
                   ↻
                 </button>
+              </div>
+              <div style={{ textAlign: 'center', marginTop: 10 }}>
+                <img
+                  alt={`QR code to join meeting ${newCode}`}
+                  width={160}
+                  height={160}
+                  style={{ borderRadius: 12, background: '#fff', padding: 6 }}
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`${window.location.origin}/?code=${newCode}`)}`}
+                />
+                <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>
+                  Scan to join. Meeting starts when you tap Create meeting below.
+                </div>
               </div>
               <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
                 <input
