@@ -299,43 +299,42 @@ export default function Lobby() {
                 You’ll be the host. Share this code to invite people
               </div>
               <div className="codebox">
-                <span className="codebox-val">{newCode}</span>
-                <button type="button" className="chip" aria-label="Copy code" onClick={handleCopyCode}>
-                  Copy
-                </button>
-                <button
-                  type="button"
-                  className="chip"
-                  aria-label="Generate a new code"
-                  onClick={() => setNewCode(gen9Code())}
-                >
-                  New code
-                </button>
+                <span className="codebox-val" style={{ whiteSpace: 'nowrap' }}>{newCode}</span>
                 <button
                   type="button"
                   className="chip"
                   aria-label="Show QR code to join"
                   onClick={() => setShowQr((v) => !v)}
+                  style={{ minHeight: 40, padding: '8px 14px' }}
                 >
                   ▦ QR
                 </button>
               </div>
               {showQr && (
-              <div style={{ textAlign: 'center', marginTop: 10 }}>
-                <img
-                  alt={`QR code to join meeting ${newCode}`}
-                  width={160}
-                  height={160}
-                  style={{ borderRadius: 12, background: '#fff', padding: 6 }}
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`${window.location.origin}/?code=${newCode}`)}`}
-                />
-                <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>
-                  Scan to join. Meeting starts when you tap Create meeting below.
+                <div style={{ textAlign: 'center', marginTop: 10 }}>
+                  <img
+                    alt={`QR code to join meeting ${newCode}`}
+                    width={170}
+                    height={170}
+                    style={{ borderRadius: 12, background: '#fff', padding: 6 }}
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=170x170&data=${encodeURIComponent(`${window.location.origin}/?code=${newCode}`)}`}
+                  />
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 8 }}>
+                    <span style={{ fontSize: 20, fontWeight: 600, letterSpacing: '0.1em', whiteSpace: 'nowrap' }}>{newCode}</span>
+                    <button type="button" className="chip" aria-label="Copy code" title="Copy code" onClick={handleCopyCode} style={{ minWidth: 40, minHeight: 40, fontSize: 16 }}>
+                      ⧉
+                    </button>
+                    <button type="button" className="chip" aria-label="Generate a new code" title="New code" onClick={() => setNewCode(gen9Code())} style={{ minWidth: 40, minHeight: 40, fontSize: 16 }}>
+                      ↻
+                    </button>
+                  </div>
+                  <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>
+                    Scan to join. Meeting starts when you tap Create meeting below.
+                  </div>
+                  <button type="button" className="chip" onClick={() => setShowQr(false)} style={{ marginTop: 6, minHeight: 36 }}>
+                    Close
+                  </button>
                 </div>
-                <button type="button" className="chip" onClick={() => setShowQr(false)}>
-                  Close
-                </button>
-              </div>
               )}
               <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
                 <input
