@@ -697,7 +697,6 @@ export default function MeetingRoom() {
                 title={`Connection: ${connectionStatus}, Network: ${networkQuality}`}
               />
               <b>{roomSettings?.title || 'VoxBabel'}</b>
-              <span className="dim hide-s">· {roomId}</span>
               <span className="dim">{clockStr}</span>
               {isPrivileged && <span className="hostchip">{role === 'host' ? 'Host' : 'Co-host'}</span>}
             </div>
