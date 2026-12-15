@@ -223,6 +223,17 @@ export function usePeerConnection({
 
     pc.onconnectionstatechange = () => {
       console.log('[ICE] connectionState', targetUsername || targetPeerId, pc.connectionState);
+      if (pc.connectionState === 'failed' && (pc._iceRestarts || 0) < 2) {
+        pc._iceRestarts = (pc._iceRestarts || 0) + 1;
+        console.log('[ICE] restarting ICE attempt', pc._iceRestarts);
+        try {
+          pc.restartIce();
+          renegotiatePeer(targetPeerId, pc);
+        } catch (err) {
+          console.warn('[ICE] restartIce failed', err?.message);
+        }
+        return;
+      }
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
         pc.close();
         peerConnectionsRef.current.delete(targetPeerId);
@@ -242,7 +253,7 @@ export function usePeerConnection({
     };
 
     return pc;
-  }, []);
+  }, [renegotiatePeer]);
 
   useEffect(() => {
     let isMounted = true;
