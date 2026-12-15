@@ -98,7 +98,7 @@ class OpusMT(BaseMTProvider):
                 f"{names.get(pair[1], pair[1])}. Reply with only the translation, "
                 f"natural and correct, no explanation:\n{cleaned}"
             )
-            client = self._get_http_client()
+            client = httpx.AsyncClient(timeout=10.0)
             for i, key in enumerate(settings.gemini_api_keys, 1):
                 try:
                     resp = await client.post(

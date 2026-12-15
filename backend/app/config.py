@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_API_KEY_2: str = ""
     GEMINI_API_KEY_3: str = ""
-    GEMINI_MODEL: str = "gemini-flash-latest"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     TTS_PROVIDER: str = "piper"  # "piper" | "google"
 
     # ── API Keys (only needed if using cloud providers) ──
