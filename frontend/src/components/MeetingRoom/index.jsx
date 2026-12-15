@@ -170,6 +170,14 @@ export default function MeetingRoom() {
   const [handRaised, setHandRaised] = useState(false);
   const [showRx, setShowRx] = useState(false);
   const [menuOpen, setMenuOpen] = useState(null); // null | mic | shr | more
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (!e.target.closest('.menu, .dock')) setMenuOpen(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [menuOpen]);
   const [flyingRx, setFlyingRx] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [seenOtherChat, setSeenOtherChat] = useState(null);
