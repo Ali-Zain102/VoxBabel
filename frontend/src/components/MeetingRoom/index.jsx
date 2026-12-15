@@ -169,7 +169,8 @@ export default function MeetingRoom() {
   }, [panel]);
   const [handRaised, setHandRaised] = useState(false);
   const [showRx, setShowRx] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(null); // null | mic | shr | more
+  const [menuOpen, setMenuOpen] = useState(null);
+  const [showQr, setShowQr] = useState(false); // null | mic | shr | more
   useEffect(() => {
     if (!menuOpen) return undefined;
     const onPointerDown = (e) => {
@@ -700,6 +701,33 @@ export default function MeetingRoom() {
               <span className="dim">{clockStr}</span>
               {isPrivileged && <span className="hostchip">{role === 'host' ? 'Host' : 'Co-host'}</span>}
             </div>
+            <button
+              type="button"
+              className="glass pill"
+              aria-label="Show QR code to join"
+              onClick={() => setShowQr((v) => !v)}
+              style={{ cursor: 'pointer', color: 'inherit' }}
+            >
+              ▦ QR
+            </button>
+            {showQr && (
+              <div
+                className="glass"
+                style={{ position: 'absolute', top: 64, left: 16, zIndex: 60, padding: 14, borderRadius: 16, textAlign: 'center' }}
+              >
+                <img
+                  alt={`QR code to join meeting ${roomId}`}
+                  width={200}
+                  height={200}
+                  style={{ borderRadius: 12, background: '#fff', padding: 8, display: 'block' }}
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(`${window.location.origin}/?code=${roomId}`)}`}
+                />
+                <div style={{ fontSize: 13, marginTop: 8 }}>Scan to join · {roomId}</div>
+                <button type="button" className="x" aria-label="Close QR code" onClick={() => setShowQr(false)}>
+                  ✕
+                </button>
+              </div>
+            )}
 
             {recording?.status === 'on' && (
               <div className="glass pill badge">
@@ -1238,16 +1266,6 @@ export default function MeetingRoom() {
       {menuOpen === 'more' && (
         <div className="glass menu grid" style={{ left: '50%', bottom: 96, transform: 'translateX(-50%)' }}>
           <div className="mh">Meeting {roomId}</div>
-          <div style={{ textAlign: 'center', padding: '4px 0 8px' }}>
-            <img
-              alt={`QR code to join meeting ${roomId}`}
-              width={150}
-              height={150}
-              style={{ borderRadius: 12, background: '#fff', padding: 6 }}
-              src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`${window.location.origin}/?code=${roomId}`)}`}
-            />
-            <div className="dim" style={{ fontSize: 12 }}>Scan to join this meeting</div>
-          </div>
           <div className="mgrid">
             <button
               type="button"
