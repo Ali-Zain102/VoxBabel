@@ -1238,6 +1238,16 @@ export default function MeetingRoom() {
       {menuOpen === 'more' && (
         <div className="glass menu grid" style={{ left: '50%', bottom: 96, transform: 'translateX(-50%)' }}>
           <div className="mh">Meeting {roomId}</div>
+          <div style={{ textAlign: 'center', padding: '4px 0 8px' }}>
+            <img
+              alt={`QR code to join meeting ${roomId}`}
+              width={150}
+              height={150}
+              style={{ borderRadius: 12, background: '#fff', padding: 6 }}
+              src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`${window.location.origin}/?code=${roomId}`)}`}
+            />
+            <div className="dim" style={{ fontSize: 12 }}>Scan to join this meeting</div>
+          </div>
           <div className="mgrid">
             <button
               type="button"
