@@ -1295,7 +1295,7 @@ export default function MeetingRoom() {
                 className="bb"
                 onClick={() => {
                   setMenuOpen(null);
-                  navigate(`/host/${roomId}`);
+                  window.open(`/host/${roomId}`, '_blank', 'noopener');
                 }}
               >
                 <i>🛡️</i>
