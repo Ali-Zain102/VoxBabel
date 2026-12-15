@@ -890,6 +890,20 @@ export default function MeetingRoom() {
                     >
                       ›
                     </button>
+                    <button
+                      type="button"
+                      className="chip"
+                      aria-label="Full screen shared screen"
+                      style={{ minHeight: 40, padding: '8px 14px' }}
+                      onClick={(e) => {
+                        const win = e.currentTarget.closest('.win');
+                        const video = win?.querySelector('video');
+                        if (win?.requestFullscreen) win.requestFullscreen().catch(() => {});
+                        else if (video?.webkitEnterFullscreen) video.webkitEnterFullscreen();
+                      }}
+                    >
+                      ⛶ Full screen
+                    </button>
                   </div>
                 </div>
               ) : (
